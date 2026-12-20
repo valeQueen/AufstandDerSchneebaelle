@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Make a redacted copy of the Claude Code sessions in which this game was made, for pylon.
+
+The originals are only read. Kept: prompts, answers, and the tool calls that work on this game. Removed: pictures, results
+of tools that looked at anything outside of this folder, e-mail addresses, tokens, names from the private word list."""
+import json, os, re, sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PROJECTS = Path.home() / ".claude" / "projects"
+STATE = Path.home() / ".local" / "state" / "snowball-uprising"
+slug = lambda p: re.sub(r"[^A-Za-z0-9]", "-", str(p))
+TARGET = STATE / "projects" / slug(REPO)
+words_file = STATE / "private.txt"  # one word per line, never part of the repository
+WORDS = [w.strip() for w in words_file.read_text().splitlines() if w.strip()] if words_file.exists() else []
+WORDS += [v for k, v in os.environ.items() if "TOKEN" in k] + [n for n in (REPO.name.split("-", 1)[1:] or []) if n]
+WORDS = sorted({w for w in WORDS if w}, key=len, reverse=True)
+RULES = [(re.compile(r"data:(?:image|audio|video)/[\w.+-]+;base64,[A-Za-z0-9+/=]{60,}"), "[picture]"),
+         (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
+         (re.compile(r"\b(?:192\.168|10\.\d{1,3})\.\d{1,3}\.\d{1,3}\b"), "[home network]"),
+         (re.compile(re.escape(str(Path.home()))), "/home/user")]
+HIDDEN = "[removed: this was about files outside of the game]"
+
+def text(s):
+    for w in WORDS: s = re.sub(re.escape(w), "[private]", s, flags=re.I)
+    for r, to in RULES: s = r.sub(to, s)
+    return s
+
+def clean(v):
+    if isinstance(v, str): return text(v)
+    if isinstance(v, list): return [clean(x) for x in v]
+    if isinstance(v, dict):
+        if v.get("type") == "image": return {"type": "text", "text": "[picture]"}
+        return {k: "[picture]" if k == "base64" else clean(x) for k, x in v.items()}
+    return v
+
+def ours(call):
+    """Only calls that clearly stay inside of this folder may keep their results."""
+    s = json.dumps(call, ensure_ascii=False)
+    rest = s.replace(str(REPO), "")
+    return str(REPO) in s and not re.search(r"wintergenjam2026(?!-)|~/|\.config|\.claude|\.ssh|/home/|\benv\b|pgrep|pylon\.json", rest)
+
+def convert(src, dst):
+    calls, out = {}, []
+    for raw in src.read_text(encoding="utf-8").splitlines():
+        try: e = json.loads(raw)
+        except json.JSONDecodeError: continue
+        if e.get("type") not in ("user", "assistant"): continue  # attachments hold private instructions
+        content = e.get("message", {}).get("content")
+        hide = False
+        for b in content if isinstance(content, list) else []:
+            if b.get("type") == "tool_use":
+                calls[b["id"]] = ours(b.get("input", {}))
+                if not calls[b["id"]]: b["input"] = {"note": HIDDEN}
+            if b.get("type") == "tool_result" and not calls.get(b.get("tool_use_id")): b["content"] = HIDDEN; hide = True
+        e.pop("toolUseResult", None)
+        msg = json.dumps(content, ensure_ascii=False)
+        if "<system-reminder>" in msg or "agent-message" in msg:
+            e["message"]["content"] = re.sub(r"<system-reminder.*?</system-reminder[^>]*>", "", content, flags=re.S) if isinstance(content, str) else [b for b in content if "<system-reminder" not in json.dumps(b) and "agent-message" not in json.dumps(b)]
+        cwd = e.get("cwd"); e = clean(e)
+        if cwd: e["cwd"] = str(REPO)  # pylon finds the session through this folder
+        out.append(json.dumps(e, ensure_ascii=False))
+    dst.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return len(out)
+
+TARGET.mkdir(parents=True, exist_ok=True)
+for folder in {PROJECTS / slug(REPO), PROJECTS / slug(REPO.parent)}:
+    for f in folder.glob("*.jsonl") if folder.exists() else []:
+        if str(REPO) in f.read_text(encoding="utf-8"): print(f"{f.stem[:8]}: {convert(f, TARGET / f.name)} lines")
+bad = [f.name for f in TARGET.glob("*.jsonl") for line in f.read_text().splitlines() for w in WORDS if w.lower() in re.sub(r'"cwd": "[^"]*"', "", line).lower() or re.search(r"[\w.+-]+@[\w-]+\.(?:org|com|de|net)\b", line)]
+print("private words left:", len(bad)); sys.exit(bool(bad))

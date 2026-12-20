@@ -1,0 +1,182 @@
+// Building blocks for everything that is drawn: merged low-poly models, snow puffs, traces, sky and light.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { G, camera, clamp, damp, lerp, onTick, rand, scene } from './core';
+
+type V3 = THREE.Vector3;
+export const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+export const fadeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.28, depthWrite: false });
+/** for mountains far away: no fog, no shadow */
+export const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, fog: false });
+export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+export const C = { snow: 0xf4f9ff, snowShade: 0xd6e6f8, wood: 0x8a5a3a, darkWood: 0x5c3a28, pine: 0x2f6b55, pine2: 0x3d8064, stone: 0x8c98ac, ice: 0x9fdcf5, red: 0xd8433f, gold: 0xffc940, glow: 0xffd88a, black: 0x1d2230, carrot: 0xff8a2b };
+
+export interface Put { rx?: number; ry?: number; rz?: number; s?: number; sx?: number; sy?: number; sz?: number; glow?: boolean }
+const e = new THREE.Euler(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4();
+/** Collects coloured primitives and melts them into at most two meshes. */
+export class Builder {
+  solid: THREE.BufferGeometry[] = []; glow: THREE.BufferGeometry[] = [];
+  add(g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, o: Put = {}) {
+    g = g.index ? g.toNonIndexed() : g.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const s = o.s ?? 1;
+    m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0)), new THREE.Vector3(s * (o.sx ?? 1), s * (o.sy ?? 1), s * (o.sz ?? 1)));
+    g.applyMatrix4(m4);
+    const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    (o.glow ? this.glow : this.solid).push(g);
+    return this;
+  }
+  box(c: number, w: number, h: number, d: number, x = 0, y = 0, z = 0, o?: Put) { return this.add(new THREE.BoxGeometry(w, h, d), c, x, y, z, o); }
+  ball(c: number, r: number, x = 0, y = 0, z = 0, o?: Put) { return this.add(new THREE.SphereGeometry(r, 18, 12), c, x, y, z, o); }
+  cyl(c: number, r1: number, r2: number, h: number, x = 0, y = 0, z = 0, o?: Put, seg = 14) { return this.add(new THREE.CylinderGeometry(r1, r2, h, seg), c, x, y, z, o); }
+  cone(c: number, r: number, h: number, x = 0, y = 0, z = 0, o?: Put, seg = 12) { return this.add(new THREE.ConeGeometry(r, h, seg), c, x, y, z, o); }
+  ring(c: number, r: number, tube: number, x = 0, y = 0, z = 0, o?: Put) { return this.add(new THREE.TorusGeometry(r, tube, 8, 24), c, x, y, z, o); }
+  /** gable roof: w wide, h high, d deep, ridge runs along z */
+  roof(c: number, w: number, h: number, d: number, x = 0, y = 0, z = 0, o?: Put) {
+    const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2);
+    return this.add(g, c, x, y, z, o);
+  }
+  build(shadow = true) {
+    const out = new THREE.Group();
+    if (this.solid.length) { const m = new THREE.Mesh(mergeGeometries(this.solid), solidMat); m.castShadow = shadow; m.receiveShadow = true; out.add(m); }
+    if (this.glow.length) out.add(new THREE.Mesh(mergeGeometries(this.glow), glowMat));
+    return out;
+  }
+}
+
+// ---- snow puffs, sparks and confetti
+const MAXP = 420;
+const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1, emissive: 0x8899aa, emissiveIntensity: 0.35 }), MAXP);
+puffs.frustumCulled = false; scene.add(puffs);
+interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; r: number; g: number }
+const ps: P[] = Array.from({ length: MAXP }, () => ({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, r: 0, g: 0 }));
+let pi = 0; const pc = new THREE.Color(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+for (let i = 0; i < MAXP; i++) { puffs.setMatrixAt(i, zero); puffs.setColorAt(i, pc.set(0xffffff)); }
+export function burst(p: { x: number; y: number; z: number }, n = 12, o: { color?: number | number[]; v?: number; size?: number; up?: number; life?: number; g?: number } = {}) {
+  for (let i = 0; i < n; i++) {
+    const s = ps[pi], a = rand(Math.PI * 2), v = (o.v ?? 3) * rand(0.4, 1);
+    Object.assign(s, { x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (o.up ?? 3) * rand(0.3, 1), max: (o.life ?? 0.7) * rand(0.6, 1.2), r: (o.size ?? 0.16) * rand(0.5, 1.2), g: o.g ?? 9 });
+    s.life = s.max;
+    const c = Array.isArray(o.color) ? o.color[i % o.color.length] : o.color ?? 0xffffff;
+    puffs.setColorAt(pi, pc.set(c)); pi = (pi + 1) % MAXP;
+  }
+  puffs.instanceColor!.needsUpdate = true;
+}
+onTick((dt) => {
+  for (let i = 0; i < MAXP; i++) {
+    const s = ps[i]; if (s.life <= 0) continue;
+    s.life -= dt; s.vy -= s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+    const k = s.life <= 0 ? 0 : s.r * Math.min(1, (s.life / s.max) * 2);
+    m4.makeScale(k, k, k).setPosition(s.x, s.y, s.z); puffs.setMatrixAt(i, m4);
+  }
+  puffs.instanceMatrix.needsUpdate = true;
+});
+
+// ---- traces in the snow
+const MAXT = 700;
+const traces = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fa3d4, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), MAXT);
+traces.frustumCulled = false; scene.add(traces);
+for (let i = 0; i < MAXT; i++) traces.setMatrixAt(i, zero);
+let ti = 0; const up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3();
+let heightAt: (x: number, z: number) => number = () => 0;
+export const setHeight = (f: typeof heightAt) => { heightAt = f; for (let i = 0; i < MAXT; i++) traces.setMatrixAt(i, zero); traces.instanceMatrix.needsUpdate = true; };
+export const H = (x: number, z: number) => heightAt(x, z);
+export function trace(x: number, z: number, r: number, long = 1, yaw = 0) {
+  const d = 0.3, y = H(x, z);
+  nrm.set(H(x - d, z) - H(x + d, z), 2 * d, H(x, z - d) - H(x, z + d)).normalize();
+  q.setFromUnitVectors(up, nrm).multiply(new THREE.Quaternion().setFromAxisAngle(up, yaw));
+  m4.compose(new THREE.Vector3(x, y + 0.03, z), q, new THREE.Vector3(r, 1, r * long));
+  traces.setMatrixAt(ti, m4); ti = (ti + 1) % MAXT; traces.instanceMatrix.needsUpdate = true;
+}
+
+// ---- warning circles on the ground
+export function warnCircle(x: number, z: number, r: number, s: number, color = 0xff4a5e) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), mat);
+  const edge = new THREE.Mesh(new THREE.RingGeometry(r * 0.93, r, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  g.add(fill, edge); g.position.set(x, H(x, z) + 0.06, z); scene.add(g);
+  let t = 0;
+  const off = onTick((dt) => { t += dt; const k = clamp(t / s); fill.scale.set(k, 1, k); if (t >= s) kill(); });
+  const kill = () => { off(); scene.remove(g); fill.geometry.dispose(); edge.geometry.dispose(); mat.dispose(); };
+  return { g, kill };
+}
+
+// ---- falling snow around the camera
+const FLAKES = 1300, fpos = new Float32Array(FLAKES * 3), fgeo = new THREE.BufferGeometry();
+for (let i = 0; i < FLAKES; i++) { fpos[i * 3] = rand(60); fpos[i * 3 + 1] = rand(30); fpos[i * 3 + 2] = rand(60); }
+fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3));
+const flakeMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, c: { value: new THREE.Vector3() }, px: { value: 1 } },
+  vertexShader: `uniform float t; uniform vec3 c; uniform float px; varying float a;
+    void main(){ vec3 p=position; float id=fract(p.x*7.13+p.z*3.7);
+      p.y-=t*(1.2+id*1.6); p.x+=sin(t*.7+id*20.)*.8+t*.4; p.z+=cos(t*.5+id*31.)*.6;
+      vec3 b=vec3(60.,30.,60.); p=mod(p-c+b*.5,b)+c-b*.5; vec4 v=viewMatrix*vec4(p,1.);
+      gl_Position=projectionMatrix*v; gl_PointSize=px*(.05+id*.07)/max(1.,-v.z); a=smoothstep(45.,20.,-v.z)*smoothstep(1.,4.,-v.z); }`,
+  fragmentShader: 'varying float a; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(1.,1.,1.,smoothstep(.5,.15,d)*a*.85); }',
+});
+const flakes = new THREE.Points(fgeo, flakeMat); flakes.frustumCulled = false; scene.add(flakes);
+
+// ---- sky, sun and the time of day
+export interface Mood { top: number; low: number; sun: number; sunI: number; hemi: number; ground: number; hemiI: number; dir: [number, number, number]; stars: number; aurora: number }
+export const MOODS: Record<string, Mood> = {
+  morning: { top: 0x5aa9e6, low: 0xdff1ff, sun: 0xfff0d2, sunI: 2.5, hemi: 0xcfe6ff, ground: 0xa9c4ea, hemiI: 2.3, dir: [-0.6, 1, 0.55], stars: 0, aurora: 0 },
+  noon: { top: 0x3f97e8, low: 0xd2ecff, sun: 0xffffff, sunI: 2.6, hemi: 0xd4e9ff, ground: 0xa8c6ee, hemiI: 2.35, dir: [0.4, 1.2, 0.6], stars: 0, aurora: 0 },
+  gold: { top: 0x6d7fd0, low: 0xffd9b0, sun: 0xffc27a, sunI: 2.7, hemi: 0xd9d2ff, ground: 0x9aa3e0, hemiI: 2.0, dir: [0.9, 0.75, 0.5], stars: 0, aurora: 0 },
+  dusk: { top: 0x343a86, low: 0xf2a0a8, sun: 0xff9d8a, sunI: 2.1, hemi: 0xb7b0f2, ground: 0x7f86d0, hemiI: 2.0, dir: [0.9, 0.6, 0.35], stars: 0.35, aurora: 0.2 },
+  night: { top: 0x0f1746, low: 0x4a5fae, sun: 0xbcd0ff, sunI: 1.9, hemi: 0x8fa4ea, ground: 0x5565b4, hemiI: 2.1, dir: [-0.5, 1, 0.5], stars: 1, aurora: 1 },
+};
+const skyU = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, stars: { value: 0 }, aurora: { value: 0 }, t: { value: 0 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
+  vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform vec3 top,low; uniform float stars,aurora,t; varying vec3 d;
+    float h(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}
+    void main(){ vec3 n=normalize(d); float y=clamp(n.y,0.,1.); vec3 c=mix(low,top,pow(y,.55));
+      vec3 cell=floor(n*90.); float s=step(.9965,h(cell))*smoothstep(.62,.0,length(fract(n*90.)-.5)); c+=s*stars*smoothstep(.03,.3,y)*(.6+.4*sin(t*2.+h(cell)*90.));
+      float a=atan(n.x,-n.z); float w=sin(a*5.+t*.15)*.06+sin(a*11.-t*.2)*.03; float b=exp(-pow((y-.34-w)*9.,2.))*(.55+.45*sin(a*38.+t*.6+sin(a*9.)*3.));
+      c+=aurora*b*mix(vec3(.15,.95,.6),vec3(.55,.3,1.),clamp((y-.28)*5.,0.,1.))*.6;
+      gl_FragColor=vec4(c,1.); #include <colorspace_fragment>
+    }`.replace('; #include', ';\n#include'),
+}));
+sky.frustumCulled = false; scene.add(sky);
+export const sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+const hemi = new THREE.HemisphereLight(0xffffff, 0xaaccff, 1); scene.add(sun, sun.target, hemi);
+scene.fog = new THREE.Fog(0xffffff, 55, 190);
+let mood: Mood = MOODS.morning; const sunDir = new THREE.Vector3(...mood.dir).normalize(); let first = true;
+const cc = new THREE.Color();
+export const setMood = (name: keyof typeof MOODS, instant = false) => { mood = MOODS[name]; if (instant) first = true; };
+export function updateSky(dt: number, focus: V3, span: number) {
+  const k = first ? 1 : 1 - Math.exp(-1.1 * dt); first = false;
+  skyU.top.value.lerp(cc.set(mood.top), k); skyU.low.value.lerp(cc.set(mood.low), k);
+  skyU.stars.value = lerp(skyU.stars.value, mood.stars, k); skyU.aurora.value = lerp(skyU.aurora.value, mood.aurora, k); skyU.t.value = G.time;
+  sun.color.lerp(cc.set(mood.sun), k); sun.intensity = lerp(sun.intensity, mood.sunI, k);
+  hemi.color.lerp(cc.set(mood.hemi), k); hemi.groundColor.lerp(cc.set(mood.ground), k); hemi.intensity = lerp(hemi.intensity, mood.hemiI, k);
+  (scene.fog as THREE.Fog).color.copy(skyU.low.value);
+  sunDir.lerp(new THREE.Vector3(...mood.dir).normalize(), k).normalize();
+  // the shadow map moves in whole texels, otherwise shadows crawl
+  const step = (span * 2) / 2048, fx = Math.round(focus.x / step) * step, fz = Math.round(focus.z / step) * step;
+  sun.target.position.set(fx, focus.y, fz); sun.position.set(fx, focus.y, fz).addScaledVector(sunDir, 60);
+  const c = sun.shadow.camera; if (Math.abs(c.right - span) > 0.5) { c.left = c.bottom = -span; c.right = c.top = span; c.near = 1; c.far = 140; c.updateProjectionMatrix(); }
+  sky.position.copy(camera.position); flakeMat.uniforms.t.value = G.time; flakeMat.uniforms.c.value.copy(camera.position);
+  flakeMat.uniforms.px.value = window.innerHeight * 1.6 * Math.min(2, devicePixelRatio);
+}
+
+// ---- camera
+export const cam = {
+  focus: new THREE.Vector3(), dist: 13, pitch: 0.72, yaw: 0, k: 4,
+  to: { x: 0, y: 1, z: 0, dist: 13, pitch: 0.72, yaw: 0 },
+  snap() { const o = cam.to; cam.focus.set(o.x, o.y, o.z); cam.dist = o.dist; cam.pitch = o.pitch; cam.yaw = o.yaw; },
+};
+export function updateCamera(dt: number) {
+  const o = cam.to, k = cam.k;
+  cam.focus.set(damp(cam.focus.x, o.x, k, dt), damp(cam.focus.y, o.y, k, dt), damp(cam.focus.z, o.z, k, dt));
+  cam.dist = damp(cam.dist, o.dist, k * 0.6, dt); cam.pitch = damp(cam.pitch, o.pitch, k * 0.6, dt); cam.yaw = damp(cam.yaw, o.yaw, k * 0.6, dt);
+  // narrow (upright) windows need more distance
+  const d = cam.dist * (camera.aspect < 1.3 ? lerp(1.35, 1, clamp((camera.aspect - 0.5) / 0.8)) : 1), cp = Math.cos(cam.pitch) * d;
+  camera.position.set(cam.focus.x + Math.sin(cam.yaw) * cp, cam.focus.y + Math.sin(cam.pitch) * d, cam.focus.z + Math.cos(cam.yaw) * cp);
+  camera.lookAt(cam.focus);
+  if (G.shake > 0.001) { camera.position.x += rand(-1, 1) * G.shake; camera.position.y += rand(-1, 1) * G.shake; G.shake *= Math.exp(-6 * dt); }
+}
