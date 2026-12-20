@@ -54,6 +54,9 @@ export const sfx = {
   warn: () => { tone(660, 0.1, { type: 'square', gain: 0.07 }); tone(880, 0.14, { type: 'square', at: now(0.12), gain: 0.07 }); },
   roar: () => { tone(120, 0.9, { type: 'sawtooth', to: 55, gain: 0.3, attack: 0.08 }); hiss(0.8, 350, { gain: 0.35, q: 0.8 }); },
   bang: () => { hiss(0.5, 1200, { to: 200, gain: 0.3, type: 'lowpass' }); bell(1200 + Math.random() * 900, now(0.05), 0.05, 0.8); },
+  rocket: () => tone(500, 0.8, { to: 1700, gain: 0.035, attack: 0.1 }),
+  firework: (k: number) => { tone(95, 0.6, { to: 30, gain: 0.4 * k }); hiss(0.7, 1400, { to: 120, gain: 0.35 * k, type: 'lowpass' }); for (let i = 0; i < 7; i++) hiss(0.05, 4500, { at: now(0.35 + Math.random() * 0.9), gain: 0.07, q: 2 }); },
+  munch: () => [0, 0.13, 0.27].forEach((d) => hiss(0.08, 1800, { at: now(d), gain: 0.3, q: 1.2 })),
   /** the babble voice of everyone who talks */
   talk: (pitch: number) => { const f = pitch * (0.85 + Math.random() * 0.4); tone(f, 0.075, { type: 'triangle', to: f * (0.8 + Math.random() * 0.5), gain: 0.13 }); },
 };

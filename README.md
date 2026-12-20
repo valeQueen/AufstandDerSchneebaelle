@@ -12,6 +12,7 @@ is not a single picture or sound file in the game (only the font Fredoka, SIL Op
 npm install
 npm run dev              # http://127.0.0.1:5210
 tools/pack.sh            # release/rise-of-the-snowballs.zip for itch.io
+node tools/extras.mjs stars   # single checks: easy3 to easy6, stars, cookies, show, sound
 node tools/play.mjs 0 8  # a bot plays the whole game and reports defeats and errors (dev server must run)
 ```
 
@@ -20,6 +21,7 @@ node tools/play.mjs 0 8  # a bot plays the whole game and reports defeats and er
 | `src/ch1.ts` | The snowball on the ground, three spies in disguise, the snowman contest |
 | `src/ch2.ts` | The snowball fight at the fort, snowman against snowman on the ice |
 | `src/ch3.ts` | The mountain, the fight against Emperor Clink, the party |
+| `src/party.ts`, `src/fireworks.ts` | Granny Hilda's cookies, the big fireworks for all ten golden flakes |
 | `src/game.ts` | What all chapters share: walking, throwing, the friend, the camera |
 | `src/world.ts` | Village, forest, lake, slope and summit |
 | `src/snowguy.ts`, `src/people.ts` | Everybody made of snow, everybody else |

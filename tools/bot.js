@@ -16,6 +16,6 @@
     else if (s === 4) { if (kid.frozen) { const f = dbg.rival, c = PLACES.lake, m = pal.g.pos; if (!f) return; const cx = c.x - m.x, cz = c.z - m.z, e = Math.hypot(cx, cz), dx = f.g.pos.x - m.x, dz = f.g.pos.z - m.z, d = Math.hypot(dx, dz); const safe = e > 5.6; input.bot.x = safe ? cx / e : dx / d; input.bot.z = safe ? cz / e : dz / d; if (!safe && d < 4.2 && n % 10 === 0) input.push('throw'); } else { const g = ui.goal.at; if (g) to(g.x - 1, g.z); } }
     else if (s === 5) { if (Math.abs(p.x) < 8.5 && kid.hp && document.querySelector('.hearts').children.length) { input.bot.z = -0.8; input.bot.x = Math.sin(n / 22) * 0.9; const q = nearest(); if (q && q.pos.distanceTo(p) < 5 && Math.abs(q.pos.x - p.x) < 1.6) input.bot.x = q.pos.x > p.x ? -1 : 1; if (n % 8 === 0 && q) { kid.dir = { x: 0, z: -1 }; input.push('throw'); } } else { const g = ui.goal.at; if (g) to(Math.abs(p.x) > 2 && p.z > -20 ? 2 : g.x, Math.abs(p.x) > 2 && p.z > -20 ? -14 : g.z); } }
     else if (s === 6) { to(Math.sin(n / 24) * 8, 8 + Math.cos(n / 35) * 3); if (n % 7 === 0) { kid.dir = { x: 0, z: -1 }; input.push('throw'); } if (n % 20 === 0) input.push('act'); if (n % 45 === 0) input.push('dodge'); }
-    else if (s === 8) input.bot.x = input.bot.z = 0;
+    else if (s === 8) { const g = ui.goal.at; if (g) to(g.x, g.z); else input.bot.x = input.bot.z = 0; }
   }, 1000 / 30 / 3);
 })();

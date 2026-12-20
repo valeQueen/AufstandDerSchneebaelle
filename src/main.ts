@@ -9,10 +9,11 @@ import { HATS, HAIRS, JACKETS, SKINS } from './people';
 import { SnowGuy } from './snowguy';
 import { note, save, store, t } from './save';
 import { buildWorld, dyn, enter, PLACES } from './world';
-import { buildStars, dbg, hurt, kid, newKid, pal, placePal, shot, targets, things, updateView, VO } from './game';
+import { buildStars, dbg, hurt, kid, newKid, pal, placePal, scene_, shot, starHunt, targets, things, updateView, VO } from './game';
 import { buildFolk, contest, dresser, folk, intro, spies } from './ch1';
 import { fort, sumo } from './ch2';
 import { boss, climb, gate, openGate, party } from './ch3';
+import { bigShow } from './party';
 import * as ui from './ui';
 
 for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, startAudio);
@@ -83,8 +84,8 @@ function frame(now: number) {
 document.addEventListener('visibilitychange', () => { const h = document.visibilityState === 'hidden'; audioPause(h); last = performance.now(); if (h && started && !pausing && !url.has('test')) void pause(); });
 let started = false;
 async function boot() {
-  document.documentElement.lang = save.lang; document.title = t('Aufstand der Schneebälle', 'Rise of the Snowballs'); buildWorld(); enter('valley'); newKid(); pal.g = new SnowGuy({ size: 0.62, pitch: 620 }); VO.pal.who = pal.g; VO.kid.who = undefined; buildFolk(); chats(); buildStars(); requestAnimationFrame(frame);
-  if (url.has('test')) { const q = url.get('step'); if (q) { save.step = Number(q); } Object.assign(window, { __t: { G, dbg, PLACES, kid, pal, save, input, targets, ui, shot, folk, hurt, dyn, scene, renderer, camera, H, wait } }); ui.auto.on = url.has('auto'); }
+  document.documentElement.lang = save.lang; document.title = t('Aufstand der Schneebälle', 'Rise of the Snowballs'); buildWorld(); enter('valley'); newKid(); pal.g = new SnowGuy({ size: 0.62, pitch: 620 }); VO.pal.who = pal.g; VO.kid.who = undefined; buildFolk(); chats(); buildStars(); starHunt.all = () => { void scene_(() => bigShow(true)); }; requestAnimationFrame(frame);
+  if (url.has('test')) { const q = url.get('step'); if (q) { save.step = Number(q); } Object.assign(window, { __t: { G, dbg, starHunt, bigShow, PLACES, kid, pal, save, input, targets, ui, shot, folk, hurt, dyn, scene, renderer, camera, H, wait } }); ui.auto.on = url.has('auto'); }
   const direct = note.take() === 'go' || url.has('step'); canvas.style.opacity = '1'; Object.assign(window, { __ready: true });
   if (!direct) await titleScreen(); else await wait(0.05); started = true;
   const b = ui.el('<button class="corner" aria-label="Pause">II</button>'); b.onclick = () => { b.blur(); void pause(); }; await story();

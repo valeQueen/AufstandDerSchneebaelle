@@ -12,7 +12,7 @@ import { area, blocked, collide, dyn, fadeFor, PLACES, SPOTS } from './world';
 import * as ui from './ui';
 
 void mergeGeometries;
-export const kid = { p: null as unknown as Person, hp: 5, max: 5, safe: 0, dodge: 0, dodgeCd: 0, throwCd: 0, speed: 6.2, dir: { x: 0, z: -1 }, limit: null as null | ((p: { x: number; z: number }) => void), frozen: false, /** hint at the bottom while there is nobody to talk to */ tip: '', onDown: null as null | (() => void) };
+export const kid = { p: null as unknown as Person, hp: 5, max: 5, safe: 0, dodge: 0, dodgeCd: 0, throwCd: 0, speed: 6.2, dir: { x: 0, z: -1 }, limit: null as null | ((p: { x: number; z: number }) => void), frozen: false, /** after a defeat everything gets gentle and nobody can lose any more */ easy: false, /** hint at the bottom while there is nobody to talk to */ tip: '', onDown: null as null | (() => void) };
 /** the state of a chapter, only read by tools/bot.js */
 export const dbg: Record<string, unknown> = {};
 export const pal = { g: null as unknown as SnowGuy, follow: true, side: 1 };
@@ -59,6 +59,7 @@ onTick((dt) => {
 /** the child loses a heart; returns false while it is protected */
 export function hurt(n: number, from?: { x: number; z: number }) {
   if (kid.safe > 0 || kid.dodge > 0 || !G.control || kid.hp <= 0 || kid.frozen) return false;
+  if (kid.easy && kid.hp - n < 1) { kid.safe = 1.6; kid.p.stun = 0.3; sfx.pop(); burst(kid.p.headPos(), 12, { color: [0xbfe4ff, 0xffffff] }); ui.bark(() => kid.p.headPos(), '{name} beschützt dich!', '{name} protects you!', 1.2, 'hit'); return true; }
   kid.hp -= n; kid.safe = 1.5; kid.p.stun = 0.4; ui.hearts(kid.hp, kid.max); sfx.hurt(); shake(0.25); burst(kid.p.headPos(), 16);
   if (from) { const dx = kid.p.pos.x - from.x, dz = kid.p.pos.z - from.z, d = Math.hypot(dx, dz) || 1; kid.p.vel.x += dx / d * 6; kid.p.vel.z += dz / d * 6; }
   if (kid.hp <= 0) kid.onDown?.(); return true;
@@ -118,12 +119,12 @@ export async function walk(x: number, z: number, speed = 4.5) { busyMove = true;
 
 // ---- golden flakes
 const STAR_AT = [[-13.5, 43], [9, 45], [-33, 24], [-52, 8], [-38, -8], [30, 36], [54, 14], [27, -30], [-18, -46], [12.5, 2.5]] as const;
-export const STAR_MAX = STAR_AT.length; const flakes: { o: THREE.Object3D; i: number }[] = [];
+export const STAR_MAX = STAR_AT.length; export const starHunt = { all: null as null | (() => void), /** the closest flake that is still missing */ next: () => flakes.map((f) => f.o.position).sort((a, b) => dist2(a, kid.p.pos) - dist2(b, kid.p.pos))[0] }; const flakes: { o: THREE.Object3D; i: number }[] = [];
 export function buildStars() {
   const b = new Builder(); for (let i = 0; i < 3; i++) b.box(0xffd23f, 0.09, 0.95, 0.09, 0, 0, 0, { rz: i * Math.PI / 3, glow: true }); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.box(0xfff0a8, 0.26, 0.07, 0.07, Math.sin(a) * 0.32, Math.cos(a) * 0.32, 0, { rz: -a, glow: true }); } const m = b.build(false);
   STAR_AT.forEach(([x, z], i) => { if (save.stars.includes(i)) return; const o = m.clone(); scene.add(o); flakes.push({ o, i }); o.position.set(x, 0, z); }); ui.stars(save.stars.length, STAR_MAX);
 }
-onTick((dt) => { const on = area?.name === 'valley'; for (let k = flakes.length - 1; k >= 0; k--) { const f = flakes[k], p = f.o.position; f.o.visible = on; if (!on) continue; f.o.rotation.y += dt * 2; p.y = H(p.x, p.z) + 1 + Math.sin(G.time * 2.4 + f.i) * 0.15; if (kid.p && dist2(p, kid.p.pos) < 1.2 && G.control) { save.stars.push(f.i); store(); ui.stars(save.stars.length, STAR_MAX); sfx.star(); burst(p, 18, { color: [0xffd23f, 0xfff0a8], v: 4, up: 4 }); ui.bark(() => kid.p.headPos(), `Goldflocke ${save.stars.length}/${STAR_MAX}!`, `Golden flake ${save.stars.length}/${STAR_MAX}!`, 1.6, 'hit'); scene.remove(f.o); flakes.splice(k, 1); } } });
+onTick((dt) => { const on = area?.name === 'valley'; for (let k = flakes.length - 1; k >= 0; k--) { const f = flakes[k], p = f.o.position; f.o.visible = on; if (!on) continue; f.o.rotation.y += dt * 2; p.y = H(p.x, p.z) + 1 + Math.sin(G.time * 2.4 + f.i) * 0.15; if (kid.p && dist2(p, kid.p.pos) < 1.2 && G.control) { save.stars.push(f.i); store(); ui.stars(save.stars.length, STAR_MAX); sfx.star(); burst(p, 18, { color: [0xffd23f, 0xfff0a8], v: 4, up: 4 }); ui.bark(() => kid.p.headPos(), `Goldflocke ${save.stars.length}/${STAR_MAX}!`, `Golden flake ${save.stars.length}/${STAR_MAX}!`, 1.6, 'hit'); scene.remove(f.o); flakes.splice(k, 1); if (save.stars.length >= STAR_MAX) starHunt.all?.(); } } });
 
 // ---- picture: the camera follows the child, or whatever a chapter wants to show
 export const shot = { f: null as null | (() => { x: number; y: number; z: number; dist: number; pitch?: number; yaw?: number }), zoom: 1 };

@@ -147,7 +147,8 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0xaaccff, 1); scene.add(sun, su
 scene.fog = new THREE.Fog(0xffffff, 55, 190);
 let mood: Mood = MOODS.morning; const sunDir = new THREE.Vector3(...mood.dir).normalize(); let first = true;
 const cc = new THREE.Color();
-export const setMood = (name: keyof typeof MOODS, instant = false) => { mood = MOODS[name]; if (instant) first = true; };
+export const nowMood = { name: 'morning' };
+export const setMood = (name: keyof typeof MOODS, instant = false) => { nowMood.name = name as string; mood = MOODS[name]; if (instant) first = true; };
 export function updateSky(dt: number, focus: V3, span: number) {
   const k = first ? 1 : 1 - Math.exp(-1.1 * dt); first = false;
   skyU.top.value.lerp(cc.set(mood.top), k); skyU.low.value.lerp(cc.set(mood.low), k);
