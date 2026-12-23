@@ -24,6 +24,8 @@ node tools/play.mjs 0 8  # a bot plays the whole game and reports defeats and er
 | `src/post.ts` | the picture after the 3D scene: glow, blur far away, colours, vignette, red edges when hurt (`?low` turns it off) |
 | `src/party.ts`, `src/fireworks.ts` | Granny Hilda's cookies, the big fireworks for all ten golden flakes |
 | `src/game.ts` | What all chapters share: walking, throwing, the friend, the camera |
-| `src/world.ts` | Village, forest, lake, slope and summit |
+| `src/world.ts` | Village, lake, fort, slope and summit |
+| `src/nature.ts` | Pines with snow on their branches, bare trees, rocks, bushes, the far forest and the mountains |
 | `src/snowguy.ts`, `src/people.ts` | Everybody made of snow, everybody else |
+| `src/sculpt.ts` | The character style ("Funkelfilz"): soft shapes melted into one surface in worker threads, felt material, ink outline, sparkle eyes |
 | `src/gfx.ts`, `src/audio.ts`, `src/ui.ts`, `src/input.ts`, `src/save.ts` | Drawing, sound, speech and menus, controls, saved game and languages |

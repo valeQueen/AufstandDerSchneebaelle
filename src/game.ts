@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, camera, clamp, damp, dist2, hitstop, onTick, rand, scene, shake } from './core';
-import { Builder, C, H, burst, cam, glowMat, impact, solidMat, trace, updateCamera, updateSky } from './gfx';
+import { Builder, C, H, K, burst, cam, glowMat, impact, solidMat, trace, updateCamera, updateSky } from './gfx';
 import { post } from './post';
 import { snowGuyAt } from './snowguy';
 import { sfx } from './audio';
@@ -33,7 +33,17 @@ export interface Target { pos: THREE.Vector3; r: number; y: number; on: () => bo
 export const targets = new Set<Target>();
 interface Shot { o: THREE.Object3D; v: THREE.Vector3; r: number; foe: boolean; mine: boolean; dmg: number; g: number; spin: number; life: number; passes: boolean; done?: () => void }
 const shots = new Set<Shot>(), GRAV = 15;
-const face = (tint: number, angry: boolean) => { const b = new Builder().ball(tint, 1); for (const s of [-1, 1]) { b.ball(C.black, 0.16, s * 0.34, 0.2, 0.9); if (angry) b.box(C.black, 0.42, 0.11, 0.1, s * 0.36, 0.5, 0.84, { rz: s * 0.5 }); } b.ball(angry ? C.black : 0x8a2f3f, 0.24, 0, -0.28, 0.86, { sy: angry ? 0.4 : 0.8 }); return b.build(); };
+const face = (tint: number, angry: boolean) => {
+  // flying snowballs wear the same sparkle eyes as everybody: navy, glossy, with a big and a tiny highlight
+  const b = new Builder().blob(tint, 1, 0, 0, 0, { k: K.snow }, 0.06, angry ? 4 : 2, 22);
+  for (const s of [-1, 1]) {
+    b.ball(0x1b2350, 0.2, s * 0.34, 0.16, 0.86, { sy: 1.3, sz: 0.5, k: K.gloss }, 14).ball(0xffffff, 0.07, s * 0.34 - 0.06, 0.26, 0.96, { glow: true }, 8).ball(0xffffff, 0.035, s * 0.34 + 0.06, 0.06, 0.96, { glow: true }, 6).ball(0xff9eb5, 0.15, s * 0.58, -0.12, 0.74, { sz: 0.3 }, 10);
+    if (angry) b.rbox(0x1b2350, 0.42, 0.1, 0.1, 0.05, s * 0.34, 0.5, 0.86, { rz: s * 0.5 });
+  }
+  if (angry) b.ring(0x1b2350, 0.16, 0.045, 0, -0.34, 0.9, { rz: 0 }, 14, Math.PI).cone(0xbfe8ff, 0.14, 0.5, 0, 1.05, 0, { k: K.gloss }, 6).cone(0xbfe8ff, 0.1, 0.36, 0.38, 0.92, 0, { rz: -0.5, k: K.gloss }, 6).cone(0xbfe8ff, 0.1, 0.36, -0.38, 0.92, 0, { rz: 0.5, k: K.gloss }, 6);
+  else b.ball(0x8a2f3f, 0.22, 0, -0.3, 0.84, { sy: 0.7, sz: 0.4 }, 12).ball(0xff7a8a, 0.1, 0, -0.36, 0.92, { sz: 0.3 }, 8);
+  return b.build();
+};
 const goodBall = face(C.snow, false), badBall = face(0xc9c4ff, true);
 void solidMat; void glowMat;
 export function shoot(from: THREE.Vector3, to: THREE.Vector3, o: { speed?: number; r?: number; foe?: boolean; mine?: boolean; dmg?: number; flat?: boolean; passes?: boolean; done?: () => void } = {}) {
@@ -146,11 +156,17 @@ export async function walk(x: number, z: number, speed = 4.5) { busyMove = true;
 // ---- golden flakes
 const STAR_AT = [[-13.5, 43], [9, 45], [-33, 24], [-52, 8], [-38, -8], [30, 36], [54, 14], [27, -30], [-18, -46], [12.5, 2.5]] as const;
 export const STAR_MAX = STAR_AT.length; export const starHunt = { all: null as null | (() => void), /** the closest flake that is still missing */ next: () => flakes.map((f) => f.o.position).sort((a, b) => dist2(a, kid.p.pos) - dist2(b, kid.p.pos))[0] }; const flakes: { o: THREE.Object3D; i: number }[] = [];
+const goldMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.35, emissive: 0xc08000, emissiveIntensity: 0.6 });
+const haloMat = new THREE.SpriteMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,220,120,.55)'); g.addColorStop(0.4, 'rgba(255,190,60,.18)'); g.addColorStop(1, 'rgba(255,170,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), blending: THREE.AdditiveBlending, depthWrite: false });
 export function buildStars() {
-  const b = new Builder(); for (let i = 0; i < 3; i++) b.box(0xffd23f, 0.09, 0.95, 0.09, 0, 0, 0, { rz: i * Math.PI / 3, glow: true }); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.box(0xfff0a8, 0.26, 0.07, 0.07, Math.sin(a) * 0.32, Math.cos(a) * 0.32, 0, { rz: -a, glow: true }); } const m = b.build(false);
+  // a golden snowflake: six bevelled arms with little branches, a sparkle star in the middle and a soft halo
+  const b = new Builder(), arm: [number, number][] = [[0, 0.02], [0.07, 0.1], [0.035, 0.46], [0, 0.56], [-0.035, 0.46], [-0.07, 0.1]], twig: [number, number][] = [[0, -0.02], [0.03, 0.04], [0, 0.26], [-0.03, 0.04]];
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.shape(0xffc63a, arm, 0.06, 0, 0, 0, { rz: a, k: K.gloss }, 0.022); for (const sd of [-1, 1]) for (const [d, l] of [[0.22, 1], [0.36, 0.62]]) b.shape(0xffd75a, twig, 0.05, -Math.sin(a) * d, Math.cos(a) * d, 0, { rz: a - sd * 1.0, s: l, k: K.gloss }, 0.015); }
+  b.shape(0xfff4c2, [[0, 0.22], [0.05, 0.05], [0.22, 0], [0.05, -0.05], [0, -0.22], [-0.05, -0.05], [-0.22, 0], [-0.05, 0.05]], 0.09, 0, 0, 0, { glow: true }, 0.02);
+  const m = b.build(false), halo = new THREE.Sprite(haloMat); (m.children[0] as THREE.Mesh).material = goldMat; halo.scale.setScalar(1.9); m.add(halo); m.scale.setScalar(1.25);
   STAR_AT.forEach(([x, z], i) => { if (save.stars.includes(i)) return; const o = m.clone(); scene.add(o); flakes.push({ o, i }); o.position.set(x, 0, z); }); ui.stars(save.stars.length, STAR_MAX);
 }
-onTick((dt) => { const on = area?.name === 'valley'; for (let k = flakes.length - 1; k >= 0; k--) { const f = flakes[k], p = f.o.position; f.o.visible = on; if (!on) continue; f.o.rotation.y += dt * 2; p.y = H(p.x, p.z) + 1 + Math.sin(G.time * 2.4 + f.i) * 0.15; if (kid.p && dist2(p, kid.p.pos) < 1.2 && G.control) { save.stars.push(f.i); store(); ui.stars(save.stars.length, STAR_MAX); sfx.star(); burst(p, 18, { color: [0xffd23f, 0xfff0a8], v: 4, up: 4 }); ui.bark(() => kid.p.headPos(), `Goldflocke ${save.stars.length}/${STAR_MAX}!`, `Golden flake ${save.stars.length}/${STAR_MAX}!`, 1.6, 'hit'); scene.remove(f.o); flakes.splice(k, 1); if (save.stars.length >= STAR_MAX) starHunt.all?.(); } } });
+onTick((dt) => { const on = area?.name === 'valley'; for (let k = flakes.length - 1; k >= 0; k--) { const f = flakes[k], p = f.o.position; f.o.visible = on; if (!on) continue; f.o.rotation.y += dt * 1.6; f.o.rotation.x = Math.sin(G.time * 1.3 + f.i) * 0.25; p.y = H(p.x, p.z) + 1 + Math.sin(G.time * 2.4 + f.i) * 0.15; if (kid.p && dist2(p, kid.p.pos) < 1.2 && G.control) { save.stars.push(f.i); store(); ui.stars(save.stars.length, STAR_MAX); sfx.star(); burst(p, 18, { color: [0xffd23f, 0xfff0a8], v: 4, up: 4 }); ui.bark(() => kid.p.headPos(), `Goldflocke ${save.stars.length}/${STAR_MAX}!`, `Golden flake ${save.stars.length}/${STAR_MAX}!`, 1.6, 'hit'); scene.remove(f.o); flakes.splice(k, 1); if (save.stars.length >= STAR_MAX) starHunt.all?.(); } } });
 
 // ---- picture: the camera follows the child, or whatever a chapter wants to show
 const ahead = { x: 0, z: 0 };

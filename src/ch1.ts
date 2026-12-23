@@ -1,7 +1,7 @@
 // Chapter 1: the snowball on the ground, and three spies in disguise. Chapter 2: the snowman contest.
 import * as THREE from 'three';
 import { G, clamp, dist2, onTick, rand, scene, smooth, tween, until, wait } from './core';
-import { Builder, H, burst, setMood, trace } from './gfx';
+import { Builder, H, K as SK, burst, setMood, trace } from './gfx';
 import { music, sfx } from './audio';
 import { input } from './input';
 import { Person } from './people';
@@ -95,7 +95,7 @@ export async function contest() {
   });
   G.control = false; pal.follow = false; at(kid.p, c.x, c.z + 6); kid.p.vel.set(0, 0, 0); kid.p.yaw = kid.p.yawTo = Math.PI; at(pal.g, c.x - 1.6, c.z - 6.2); pal.g.yawTo = 0.3;
   at(folk.oma, c.x - 8.2, c.z - 5); at(folk.frack, c.x + 0.2, c.z - 8.6); at(folk.fips, c.x + 8.2, c.z - 5); for (const p of Object.values(folk)) p.yawTo = 0;
-  const salt = [[-5.2, 2.4], [5.6, -0.8], [0.4, -2.6]].map(([x, z]) => { const b = new Builder().cyl(0x9aa0ae, 1.45, 1.5, 0.05, 0, 0.02, 0); for (let i = 0; i < 14; i++) b.box(0xe9b95a, 0.12, 0.1, 0.12, rand(-1.1, 1.1), 0.06, rand(-1, 1), { ry: rand(3) }); const g = b.build(false); g.position.set(c.x + x, 0.01, c.z + z); scene.add(g); return g; });
+  const salt = [[-5.2, 2.4], [5.6, -0.8], [0.4, -2.6]].map(([x, z]) => { const b = new Builder().blob(0x9aa3b4, 1.45, 0, 0, 0, { sy: 0.035, k: SK.ice }, 0.12, x, 26).blob(0x8a8f9e, 1.05, 0.1, 0.012, -0.1, { sy: 0.03, k: SK.ice }, 0.2, z, 20); for (let i = 0; i < 26; i++) { const a = rand(6.3), d = Math.sqrt(rand(1)) * 1.25; b.blob(i % 3 ? 0xb98f5e : 0xf2ecd8, rand(0.04, 0.08), Math.cos(a) * d, 0.04, Math.sin(a) * d, { sy: 0.7, k: SK.stone }, 0.35, i, 6); } const g = b.build(false); g.position.set(c.x + x, 0.01, c.z + z); scene.add(g); return g; });
   const rival = new SnowGuy({ size: 0.68, tint: 0xe3dcff, feel: 'angry', man: true, hat: 10, pitch: 260 }); at(rival, c.x + 3.4, c.z - 7.2); rival.lift = 0.28; rival.leaves = false; rival.showParts(false, false, false);
   const helpers = [0, 1].map((i) => { const g = new SnowGuy({ size: 0.6, tint: 0xe3dcff, feel: 'angry', hat: 10, pitch: 800 }); at(g, c.x + 5.2 + i * 1.2, c.z - 6); return g; }); let rt = 0;
   const rtick = onTick((dt) => { if (!G.control) return; rt += dt; helpers.forEach((g, i) => { const a = rt * 2 + i * Math.PI; g.vel.set(Math.cos(a) * 2.4, 0, -Math.sin(a) * 2.4); g.pos.set(c.x + 3.4 + Math.sin(a) * 2, 0, c.z - 6.6 + Math.cos(a) * 1.2); g.yawTo = Math.atan2(g.vel.x, g.vel.z); }); rival.showParts(rt > 14, rt > 30, rt > 44); });

@@ -1,7 +1,7 @@
 // Chapter 5: through the ice gate, up the slope, the fight against Emperor Clink, and how it ends.
 import * as THREE from 'three';
 import { G, clamp, dist2, onTick, pick, rand, scene, shake, smooth, tween, until, wait } from './core';
-import { Builder, C, H, burst, setMood, trace, warnCircle } from './gfx';
+import { Builder, C, H, K as SK, burst, setMood, trace, warnCircle } from './gfx';
 import { music, sfx } from './audio';
 import { input } from './input';
 import { SnowGuy, hatModel } from './snowguy';
@@ -33,9 +33,9 @@ const hideFolk = () => { for (const p of Object.values(folk)) p.visible = false;
 export async function climb() {
   enter('climb'); hideFolk(); setMood('dusk', true); music('battle'); at(kid.p, 0, 3); kid.p.yaw = kid.p.yawTo = Math.PI; pal.g.size = pal.g.sizeTo = 1.2; pal.side = 1; placePal(); ui.quest(t('Kapitel 5: Der Berg', 'Chapter 5: The mountain'), t('Weich den Lawinenkugeln aus! Sammle Schneehaufen für {name}.', 'Dodge the avalanche balls! Collect snow piles for {name}.'));
   let cp = 3, down = false, eaten = 0; kid.easy = false; kid.hp = kid.max; ui.hearts(kid.hp, kid.max); kid.onDown = () => { down = true; };
-  const pb = new Builder().ball(C.snow, 0.62, 0, 0.15, 0, { sy: 0.8 }).ball(C.snow, 0.38, 0.1, 0.55, 0).ball(0xbfe4ff, 0.14, 0.45, 0.45, 0.2, { glow: true }).ball(0xffffff, 0.1, -0.3, 0.75, 0.2, { glow: true }).build(), piles: THREE.Object3D[] = [];
+  const pb = new Builder().blob(C.snow, 0.66, 0, 0.12, 0, { sy: 0.7, k: SK.snow }, 0.22, 3).blob(C.snow, 0.42, 0.12, 0.5, 0.02, { sy: 0.9, k: SK.snow }, 0.2, 5).blob(C.snow, 0.3, -0.38, 0.32, 0.25, { k: SK.snow }, 0.25, 8).ball(0xd8f2ff, 0.05, 0.42, 0.42, 0.42, { glow: true, sy: 1.6 }, 4).ball(0xffffff, 0.045, -0.3, 0.62, 0.38, { glow: true, sy: 1.6 }, 4).ball(0xd8f2ff, 0.04, 0.1, 0.92, 0.2, { glow: true, sy: 1.6 }, 4).ball(0xffffff, 0.035, -0.5, 0.3, 0.1, { glow: true, sy: 1.6 }, 4).build(), piles: THREE.Object3D[] = [];
   for (let i = 0; i < 14; i++) { const o = pb.clone(), z = -6 - i * 6.2, x = Math.sin(i * 2.3) * 6; o.position.set(x, H(x, z), z); scene.add(o); piles.push(o); }
-  const cocoa = [-34, -66].map((z, i) => { const o = new Builder().cyl(0xd8433f, 0.3, 0.26, 0.5, 0, 0.5, 0).ring(0xd8433f, 0.16, 0.05, 0.34, 0.5, 0).cyl(0x6b4226, 0.26, 0.26, 0.03, 0, 0.75, 0).ball(0xffffff, 0.09, 0.06, 0.8, 0.05).ball(0xffffff, 0.09, -0.08, 0.8, -0.04).build(); const x = i ? -5 : 5; o.position.set(x, H(x, z), z); scene.add(o); return o; });
+  const cocoa = [-34, -66].map((z, i) => { const o = new Builder().lathe(0xd8433f, [[0.22, 0.25], [0.27, 0.27], [0.31, 0.7], [0.32, 0.77], [0.29, 0.77], [0.28, 0.4], [0, 0.4]], 0, 0, 0, { k: SK.gloss }, 22).ring(0xd8433f, 0.15, 0.045, 0.32, 0.52, 0, { ry: 0 }, 18, Math.PI * 1.2).cyl(0xffffff, 0.315, 0.3, 0.07, 0, 0.62, 0, {}, 22).cyl(0x6b4226, 0.29, 0.29, 0.02, 0, 0.74, 0, { k: SK.gloss }, 22).rbox(0xfff8f0, 0.12, 0.09, 0.12, 0.035, 0.07, 0.78, 0.05, { ry: 0.4 }).rbox(0xffd6e6, 0.11, 0.09, 0.11, 0.035, -0.09, 0.78, -0.04, { ry: 1.1 }).blob(C.snow, 0.42, 0, 0.12, 0, { sy: 0.45, k: SK.snow }, 0.25, 2).build(); const x = i ? -5 : 5; o.position.set(x, H(x, z), z); scene.add(o); return o; });
   interface Roll { g: SnowGuy; r: number; v: number; vx: number; tg: Target; hp: number }
   const rolls: Roll[] = []; let spawn = 1.5;
   const kill = (b: Roll) => { const i = rolls.indexOf(b); if (i >= 0) rolls.splice(i, 1); targets.delete(b.tg); b.g.remove(); };
@@ -61,7 +61,7 @@ const HP = 96;
 export async function boss() {
   enter('summit'); hideFolk(); kid.easy = false; setMood('night', true); music('calm'); kid.limit = null; at(kid.p, 0, 9); kid.p.yaw = kid.p.yawTo = Math.PI; const me = pal.g; pal.follow = false; me.size = me.sizeTo = 2.1; at(me, -11.5, 3.5); me.yaw = me.yawTo = 2.2; me.feel = 'happy'; me.vel.set(0, 0, 0);
   const K = new SnowGuy({ size: 6, tint: 0xd5ccff, feel: 'angry', hat: 11, pitch: 190 }); K.rolls = false; K.leaves = false; at(K, 0, -9); const home = { x: 0, z: -9 };
-  const hands = [-1, 1].map((s) => { const h = new Builder().ball(0x7c5cff, 0.95, 0, 0, 0).ball(0x7c5cff, 0.4, -s * 0.75, 0.45, 0.2).ring(0xffc940, 0.72, 0.2, 0, -0.75, 0, { rx: Math.PI / 2 }).build(); scene.add(h); return h; }); let raise = 0, handHide = false;
+  const hands = [-1, 1].map((s) => { const h = new Builder().blob(0x7c5cff, 0.95, 0, 0.05, 0, { sy: 1.1, sz: 0.8, k: SK.cloth }, 0.06, 2).capsule(0x7c5cff, 0.3, 0.45, -s * 0.78, 0.35, 0.15, { rz: s * 0.7, k: SK.cloth }).cyl(0xffc940, 0.78, 0.7, 0.42, 0, -0.85, 0, { k: SK.gloss }, 24).ring(0xffe27a, 0.78, 0.07, 0, -0.64, 0, { rx: Math.PI / 2 }, 28).ring(0xffe27a, 0.71, 0.07, 0, -1.06, 0, { rx: Math.PI / 2 }, 28).cone(0x8fe0ff, 0.13, 0.36, 0, -0.85, 0.74, { rx: Math.PI / 2, k: SK.gloss }, 6).cone(0xff5fa8, 0.1, 0.26, 0.5, -0.85, 0.52, { rx: Math.PI / 2, ry: 0.75, k: SK.gloss }, 6).cone(0xff5fa8, 0.1, 0.26, -0.5, -0.85, 0.52, { rx: Math.PI / 2, ry: -0.75, k: SK.gloss }, 6).build(); scene.add(h); return h; }); let raise = 0, handHide = false;
   const htick = onTick((dt) => { raise = Math.max(0, raise - dt); hands.forEach((h, i) => { const s = i ? 1 : -1, k = raise > 0 ? 1 : 0, r = K.size * 0.68, y = K.pos.y + K.size * (0.42 + k * 0.5) + Math.sin(G.time * 2.4 + i * 2) * 0.2; h.position.lerp(new THREE.Vector3(K.pos.x + Math.cos(K.yaw) * s * r, y, K.pos.z - Math.sin(K.yaw) * s * r + 0.6), 1 - Math.exp(-12 * dt)); h.visible = !handHide; h.scale.setScalar(K.size / 6); }); });
   const vo = VO.foe('Kaiser Klirr', 'Emperor Clink', 170, K); VO.pal.who = me;
   shot.f = () => ({ x: 0, y: 2.6, z: -5, dist: 19, pitch: 0.22 }); ui.quest(); ui.hearts(0, 0); await ui.fade(false);

@@ -53,6 +53,7 @@ around! Now Emperor Clink is gathering them all to RULE THE WORLD.
 - Find all ten golden flakes for the biggest fireworks in the valley
 - Lost a fight? The second try is gentle, your friend protects you
 - Gamepad with rumble: the right stick throws in any direction
+- Hand-made look: every character is a soft felt toy with sparkle eyes, every house has fairy lights
 
 About 20 to 30 minutes, for everyone from about 7. Keyboard, gamepad or touch. English and German.
 

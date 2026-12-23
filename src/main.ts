@@ -3,7 +3,7 @@ import '@fontsource/fredoka/latin-500.css'; import '@fontsource/fredoka/latin-60
 import './style.css';
 import { G, camera, canvas, onTick, pick, rand, renderer, resize, runTicks, scene, setOnShake, until, wait } from './core';
 import { post, render, setPostSize } from './post';
-import { LIGHT, setMood, H } from './gfx';
+import { LIGHT, setMood, H, sun } from './gfx';
 import { audioPause, music, sfx, startAudio, volumes } from './audio';
 import { input, pollInput, rumble } from './input';
 import { HATS, HAIRS, JACKETS, SKINS } from './people';
@@ -20,7 +20,8 @@ import * as ui from './ui';
 for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, startAudio);
 const url = new URLSearchParams(location.search); if (url.has('low')) post.level = 0;
 // phones and tablets start without the blur far away, and with a slightly smaller picture
-const phone = matchMedia('(pointer: coarse)').matches; if (phone) post.level = Math.min(post.level, 1);
+const phone = matchMedia('(pointer: coarse)').matches; if (phone) { post.level = Math.min(post.level, 1); sun.shadow.mapSize.set(1024, 1024); }
+if (url.has('low')) sun.castShadow = false;
 const fit = () => { resize(); setPostSize(innerWidth, innerHeight, ratio); }; addEventListener('resize', () => fit());
 setOnShake((n) => { if (n >= 0.3) rumble(n * 0.7, n, 140 + n * 260); });
 
@@ -50,7 +51,7 @@ async function titleScreen() {
   const rebels = [[-1.4, -3.4, 10], [4.6, -3, 1], [6.8, -1.4, 7], [0.6, -5.6, 8], [3, -6, 9]].map(([x, z, hat]) => { const g = new SnowGuy({ size: rand(0.7, 0.95), tint: 0xe0d8ff, feel: 'angry', hat }); g.pos.set(b.x + x, 0, b.z + z); g.yaw = g.yawTo = -0.15; return g; });
   const hop = onTick(() => { if (Math.random() < 0.02) pick([...rebels, pal.g]).jump(rand(2.5, 4.5)); }); shot.f = () => ({ x: b.x + (camera.aspect < 1.5 ? 0.7 : -0.6) + Math.sin(G.time * 0.25) * 0.4, y: 1.5, z: b.z - 1, dist: 9.4, pitch: 0.16, yaw: Math.sin(G.time * 0.2) * 0.06 }); let start = false;
   while (!start) {
-    const box = ui.el(`<div class="screen"><h1>${t('Aufstand der Schneebälle', 'Rise of the Snowballs')}</h1><div class="list"></div></div>`), cont = save.step > 0, opts = [...(cont ? [['go', t('Weiterspielen', 'Continue')]] : []), ['new', t('Neues Spiel', 'New game')], ['keys', t('Steuerung und Ton', 'Controls and sound')], ['lang', save.lang === 'de' ? 'English' : 'Deutsch']];
+    const big = t('Schneebälle', 'Snowballs'), box = ui.el(`<div class="screen"><h1 class="logo" aria-label="${t('Aufstand der Schneebälle', 'Rise of the Snowballs')}"><small>${t('Aufstand der', 'Rise of the')}</small><b data-t="${big}"><span>${big}</span><i>${ui.SPARK}</i><i>${ui.SPARK}</i></b></h1><div class="list"></div></div>`), cont = save.step > 0, opts = [...(cont ? [['go', t('Weiterspielen', 'Continue')]] : []), ['new', t('Neues Spiel', 'New game')], ['keys', t('Steuerung und Ton', 'Controls and sound')], ['lang', save.lang === 'de' ? 'English' : 'Deutsch']];
     const r = opts[await ui.menu(box.querySelector('.list')!, opts.map((o) => o[1]))][0]; box.remove();
     if (r === 'lang') { save.lang = save.lang === 'de' ? 'en' : 'de'; store(); document.documentElement.lang = save.lang; }
     if (r === 'keys') { const k = ui.el(`<div class="screen mid"><div class="card"><h2>${t('Steuerung', 'Controls')}</h2>${keysHtml()}<div class="set"></div><div class="list"></div></div></div>`); settings(k.querySelector('.set')!); await ui.menu(k.querySelector('.list')!, [t('Zurück', 'Back')]); k.remove(); }
@@ -87,7 +88,7 @@ function frame(now: number) {
   }
   if (kid.p) render(dt);
   // weak computers get a smaller picture instead of a jerky one
-  slowFrames = dt > 0.028 && document.visibilityState === 'visible' ? slowFrames + 1 : Math.max(0, slowFrames - 0.5); if (slowFrames > 90 && !url.has('test')) { slowFrames = 0; if (post.level > 1) post.level = 1; else if (ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); renderer.setPixelRatio(ratio); fit(); } else post.level = 0; }
+  slowFrames = dt > 0.028 && document.visibilityState === 'visible' ? slowFrames + 1 : Math.max(0, slowFrames - 0.5); if (slowFrames > 90 && !url.has('test')) { slowFrames = 0; if (post.level > 1) post.level = 1; else if (ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); renderer.setPixelRatio(ratio); fit(); } else if (post.level > 0) post.level = 0; else if (sun.castShadow) sun.castShadow = false; }
 }
 document.addEventListener('visibilitychange', () => { const h = document.visibilityState === 'hidden'; audioPause(h); last = performance.now(); if (h && started && !pausing && !url.has('test')) void pause(); });
 let started = false;

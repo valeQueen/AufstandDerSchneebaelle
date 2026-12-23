@@ -6,9 +6,15 @@ import { sfx } from './audio';
 import { t } from './save';
 
 const root = document.getElementById('ui')!;
+// shared colours for the little pictures in the HUD (glossy hearts and the sparkle star)
+document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="gH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a95"/><stop offset=".55" stop-color="#f0364f"/><stop offset="1" stop-color="#b81d45"/></linearGradient>
+  <linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffc93a"/><stop offset="1" stop-color="#f08a00"/></linearGradient></defs></svg>`);
+const HEART = '<svg viewBox="0 0 32 30"><path d="M16 28C6 21 2 15.5 2 10a7 7 0 0 1 14-2.6A7 7 0 0 1 30 10c0 5.5-4 11-14 18z" fill="url(#gH)" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="9.4" cy="9.6" rx="3.2" ry="2.1" fill="#fff" opacity=".75" transform="rotate(-30 9.4 9.6)"/><circle cx="13.3" cy="7.4" r="1" fill="#fff" opacity=".8"/></svg>';
+export const SPARK = '<svg viewBox="0 0 32 32"><path d="M16 1.5C17.6 11 21 14.4 30.5 16 21 17.6 17.6 21 16 30.5 14.4 21 11 17.6 1.5 16 11 14.4 14.4 11 16 1.5z" fill="url(#gS)" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 7c.8 4.4 2.1 6.3 5.5 7.6" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/></svg>';
 export const el = (html: string, parent: HTMLElement = root) => { const d = document.createElement('div'); d.innerHTML = html.trim(); const e = d.firstElementChild as HTMLElement; parent.append(e); return e; };
 const hud = el(`<div class="hud off">
-  <div class="quest"><b></b><span></span></div><div class="stars"><i>✦</i> <b>0</b></div><div class="hearts"></div>
+  <div class="quest"><b></b><span></span></div><div class="stars"><i>${SPARK}</i> <b>0</b></div><div class="hearts"></div>
   <div class="foe"><b></b><div><i></i></div></div><div class="mega"><div><i></i></div><b></b></div>
   <div class="prompt"></div><div class="arrow"><i>➤</i></div></div>`);
 const q = (s: string, p: HTMLElement = hud) => p.querySelector(s) as HTMLElement;
@@ -25,7 +31,7 @@ export const stars = (n: number, max: number) => { q('.stars b').textContent = `
 let heartsWas = { n: 0, max: 0 };
 export function hearts(n: number, max: number) {
   const h = q('.hearts'), w = heartsWas, same = w.max > 0 && max >= w.max; heartsWas = { n, max };
-  h.innerHTML = max ? Array.from({ length: max }, (_, i) => `<i class="${i < n ? '' : 'gone'} ${same && i >= n && i < w.n ? 'lost' : ''} ${(same && i < n && i >= w.n) || (same && i >= w.max) ? 'got' : ''}">♥</i>`).join('') : '';
+  h.innerHTML = max ? Array.from({ length: max }, (_, i) => `<i class="${i < n ? '' : 'gone'} ${same && i >= n && i < w.n ? 'lost' : ''} ${(same && i < n && i >= w.n) || (same && i >= w.max) ? 'got' : ''}">${HEART}</i>`).join('') : '';
   h.classList.toggle('few', n <= 1 && max > 0); if (same && n < w.n) again(h, 'shake');
 }
 export function foe(name = '', v = 0) { q('.foe').classList.toggle('on', !!name); q('.hearts').classList.toggle('low', !!name); q('.foe b').textContent = name; q('.foe i').style.width = `${Math.max(0, v) * 100}%`; }
