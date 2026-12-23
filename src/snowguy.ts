@@ -1,7 +1,7 @@
 // Everyone made of snow: the little ball, the rebels, the snowmen and the emperor.
 import * as THREE from 'three';
 import { angDamp, clamp, damp, onTick, rand, scene, until } from './core';
-import { Builder, C, H, burst, trace } from './gfx';
+import { Builder, C, H, asChar, blob, burst, soft, trace } from './gfx';
 import { sfx } from './audio';
 
 export interface Deco { hat: number; nose: number; eyes: number; scarf: number; arms: number; buttons: number }
@@ -15,7 +15,11 @@ const snowGeo = (() => { // a ball that looks patted together by hand
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = Math.sin(v.x * 7 + v.y * 3) * Math.sin(v.y * 8 - v.z * 4) * Math.sin(v.z * 6 + v.x * 2); v.multiplyScalar(1 + n * 0.022); p.setXYZ(i, v.x, v.y, v.z); }
   g.computeVertexNormals(); return g;
 })();
-export const snowMat = (tint = 0xffffff) => new THREE.MeshStandardMaterial({ color: tint, roughness: 0.95, emissive: 0x6f95cc, emissiveIntensity: 0.16 });
+export const snowMat = (tint = 0xffffff) => soft(new THREE.MeshStandardMaterial({ color: tint, roughness: 0.95, emissive: 0x6f95cc, emissiveIntensity: 0.16 }), 0.45, 0.42);
+const BASE = new THREE.Color(0x6f95cc), WHITE = new THREE.Color(0xffffff);
+/** which snowman stands at this position (targets only know positions) */
+const byPos = new WeakMap<THREE.Vector3, SnowGuy>();
+export const snowGuyAt = (p: THREE.Vector3) => byPos.get(p);
 const black = new THREE.MeshStandardMaterial({ color: 0x1a1d2a, roughness: 0.25 }), white = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const mouthMat = new THREE.MeshStandardMaterial({ color: 0x4a1730, roughness: 0.8 }), tongue = new THREE.MeshStandardMaterial({ color: 0xff6f86, roughness: 0.8 });
 const blush = new THREE.MeshBasicMaterial({ color: 0xff9fb4, transparent: true, opacity: 0.6, depthWrite: false });
@@ -81,9 +85,13 @@ export class SnowGuy {
     if (o.hat !== undefined) this.setHat(o.hat);
     if (o.deco) this.dress(o.deco);
     this.setMan(o.man ?? false);
+    this.root.add(this.shadow); byPos.set(this.pos, this); asChar(this.root);
     this.off = onTick((dt) => this.tick(dt)); this.tick(0);
   }
-  setHat(i: number) { this.hatG.clear(); if (i >= 0) this.hatG.add(hatModel(i)); }
+  setHat(i: number) { this.hatG.clear(); if (i >= 0) this.hatG.add(asChar(hatModel(i))); }
+  private fl = 0; private shadow = blob();
+  /** a short white flash when hit */
+  flash(s = 0.16) { this.fl = s; }
   setMan(on: boolean) { this.man = on; this.bodyG.visible = on; this.headG.position.y = on ? Y.head : R.head * 0.97; this.roller.rotation.set(0, 0, 0); }
   showParts(base: boolean, belly: boolean, head: boolean) { this.bodyG.visible = true; this.bodyG.children[0].visible = base; this.bodyG.children[1].visible = belly; for (const c of this.bodyG.children.slice(2)) c.visible = belly; this.headG.visible = head; }
   dress(d: Deco) {
@@ -96,8 +104,8 @@ export class SnowGuy {
     const sc = SCARFS[d.scarf], s = new Builder().ring(sc, 0.46, 0.13, 0, 2.33, 0, { rx: Math.PI / 2 }).box(sc, 0.24, 0.62, 0.09, 0.24, 2.0, 0.6, { rx: -0.12, rz: 0.1 }).box(0xffffff, 0.25, 0.07, 0.1, 0.265, 1.8, 0.62, { rx: -0.12, rz: 0.1 });
     const bt = d.buttons; for (let i = 0; i < 3; i++) { const a = 0.35 - i * 0.4, y = Y.belly + Math.sin(a) * R.belly * 0.98, z = Math.cos(a) * R.belly * 1.0; const x = -0.06;
       if (bt === 0) s.ball(C.black, 0.075, x, y, z); else if (bt === 1) s.cyl(0xb9743f, 0.11, 0.11, 0.05, x, y, z, { rx: Math.PI / 2 - a }).ball(0x5c3a28, 0.028, x + 0.04, y + 0.03, z + 0.03).ball(0x5c3a28, 0.028, x - 0.04, y - 0.02, z + 0.03); else if (bt === 2) s.ball([0x46b4ff, 0xe84a8a, 0x35d088][i], 0.1, x, y, z, { sz: 0.7 }); else s.add(new THREE.OctahedronGeometry(0.12), C.gold, x, y, z); }
-    this.bodyG.add(s.build());
-    for (const k of [-1, 1]) { const a = armModel(d.arms, k); a.position.set(k * R.belly * 0.86, Y.belly + 0.16, 0.05); this.bodyG.add(a); this.arms.push(a); }
+    this.bodyG.add(asChar(s.build()));
+    asChar(this.noseG); for (const k of [-1, 1]) { const a = asChar(armModel(d.arms, k)); a.position.set(k * R.belly * 0.86, Y.belly + 0.16, 0.05); this.bodyG.add(a); this.arms.push(a); }
   }
   get radius() { return (this.man ? R.base : R.head) * this.size; }
   get height() { return (this.man ? 3.25 : 1) * this.size; }
@@ -140,6 +148,8 @@ export class SnowGuy {
     m.scale.set(f === 'wow' ? 0.09 : 0.135, f === 'wow' ? 0.14 : (frown ? 0.07 : 0.1) + open * 0.07, 0.07);
     this.tongue.visible = !frown && f !== 'wow'; this.tongue.position.set(0, -0.2 - open * 0.055, 0.445); this.tongue.scale.set(0.07, 0.03, 0.035); this.tongue.rotation.x = 0.3;
     if (this.man) { const t = performance.now() * 0.001; this.wave = Math.max(0, this.wave - dt); this.arms.forEach((a, i) => { const s = i ? 1 : -1; a.rotation.z = s * (this.wave > 0 ? 0.9 + Math.sin(t * 14 + i) * 0.4 : 0.35 + Math.sin(this.hop + i * 3) * (sp > 0.3 ? 0.35 : 0.06) + Math.sin(t * 2 + i) * 0.05); }); }
+    if (this.fl > -0.05) { this.fl -= dt; const k = Math.max(0, this.fl) / 0.16; this.mat.emissive.copy(BASE).lerp(WHITE, k); this.mat.emissiveIntensity = 0.16 + k * 1.3; }
+    const up = this.air + this.lift; this.shadow.position.y = 0.04 - up; this.shadow.scale.setScalar(this.radius * 1.25 / (1 + up * 0.12 / this.size));
     this.root.visible = this.visible;
   }
   lift = 0;

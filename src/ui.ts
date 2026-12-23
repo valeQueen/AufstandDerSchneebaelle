@@ -13,12 +13,21 @@ const hud = el(`<div class="hud off">
   <div class="prompt"></div><div class="arrow"><i>➤</i></div></div>`);
 const q = (s: string, p: HTMLElement = hud) => p.querySelector(s) as HTMLElement;
 const talkBox = el('<div class="talk"><b class="who"></b><p></p><span class="next"></span><div class="opts"></div></div>');
-const banner = el('<div class="banner"><b></b><span></span></div>'), fader = el('<div class="fader"></div>'), bubbles = el('<div class="bubbles"></div>');
+const banner = el('<div class="banner"><b></b><span></span></div>'), fader = el('<div class="fader"><i>❄</i></div>'), bubbles = el('<div class="bubbles"></div>');
 touchControls(root);
 export const showHud = (on: boolean) => hud.classList.toggle('off', !on);
-export function quest(title = '', text = '') { q('.quest').classList.toggle('on', !!title); q('.quest b').textContent = title; q('.quest span').textContent = text; }
-export const stars = (n: number, max: number) => { q('.stars b').textContent = `${n}/${max}`; };
-export function hearts(n: number, max: number) { const h = q('.hearts'); h.innerHTML = max ? Array.from({ length: max }, (_, i) => `<i class="${i < n ? '' : 'gone'}">♥</i>`).join('') : ''; h.classList.toggle('few', n <= 1 && max > 0); }
+let questWas = '';
+export function quest(title = '', text = '') { if (title && title !== questWas) again(q('.quest'), 'new'); questWas = title; q('.quest').classList.toggle('on', !!title); q('.quest b').textContent = title; q('.quest span').textContent = text; }
+/** restarts a little CSS animation on an element */
+const again = (e: HTMLElement, cls: string) => { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); };
+let starsWas = -1;
+export const stars = (n: number, max: number) => { q('.stars b').textContent = `${n}/${max}`; if (starsWas >= 0 && n > starsWas) again(q('.stars'), 'bump'); starsWas = n; };
+let heartsWas = { n: 0, max: 0 };
+export function hearts(n: number, max: number) {
+  const h = q('.hearts'), w = heartsWas, same = w.max > 0 && max >= w.max; heartsWas = { n, max };
+  h.innerHTML = max ? Array.from({ length: max }, (_, i) => `<i class="${i < n ? '' : 'gone'} ${same && i >= n && i < w.n ? 'lost' : ''} ${(same && i < n && i >= w.n) || (same && i >= w.max) ? 'got' : ''}">♥</i>`).join('') : '';
+  h.classList.toggle('few', n <= 1 && max > 0); if (same && n < w.n) again(h, 'shake');
+}
 export function foe(name = '', v = 0) { q('.foe').classList.toggle('on', !!name); q('.hearts').classList.toggle('low', !!name); q('.foe b').textContent = name; q('.foe i').style.width = `${Math.max(0, v) * 100}%`; }
 export function mega(v: number, label = '') { const m = q('.mega'); m.classList.toggle('on', v >= 0); m.classList.toggle('full', v >= 1); q('.mega i').style.width = `${Math.min(1, v) * 100}%`; q('.mega b').textContent = label; }
 let promptText = '';
@@ -68,7 +77,12 @@ export async function menu(box: HTMLElement, labels: string[], start = 0) {
   sfx.click(); input.clear(); return res;
 }
 export async function title(de: string, en: string, subDe = '', subEn = '', s = 1.7) { q('b', banner).textContent = t(de, en); q('span', banner).textContent = t(subDe, subEn); banner.classList.remove('on'); void banner.offsetWidth; banner.classList.add('on'); await wait(s); banner.classList.remove('on'); }
-export async function fade(on: boolean, s = 0.45) { fader.style.transitionDuration = `${s}s`; fader.classList.toggle('on', on); await wait(s); }
+/** where the circle closes: on the child, if it can be seen */
+export const iris = { at: null as null | (() => THREE.Vector3) };
+export async function fade(on: boolean, s = 0.45) {
+  const p = iris.at?.(); let x = innerWidth / 2, y = innerHeight / 2; if (p) { v.copy(p).project(camera); if (v.z < 1 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9) { x = (v.x * 0.5 + 0.5) * innerWidth; y = (0.5 - v.y * 0.5) * innerHeight; } }
+  fader.style.setProperty('--x', `${x}px`); fader.style.setProperty('--y', `${y}px`); if (on) fader.style.setProperty('--d', `${Math.ceil(2 * Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))) + 8}px`); fader.style.transitionDuration = `${s}s`; fader.classList.toggle('on', on); await wait(s);
+}
 
 // ---- little speech bubbles over heads
 interface Bub { e: HTMLElement; at: () => THREE.Vector3; t: number }

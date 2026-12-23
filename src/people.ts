@@ -1,7 +1,7 @@
 // The child you play, and the people (and animals) of the village.
 import * as THREE from 'three';
 import { angDamp, onTick, rand, scene } from './core';
-import { Builder, C, H, trace } from './gfx';
+import { Builder, C, H, asChar, blob, burst, trace } from './gfx';
 import { sfx } from './audio';
 import type { Look } from './save';
 
@@ -10,9 +10,10 @@ export const SKINS = [0xffdcc2, 0xf0bd92, 0xc98a5e, 0x8a5a3c], HAIRS = [0x6b4226
 /** hair styles: 0 short, 1 long, 2 plaits; the number also picks the colour (style * 4 + colour) */
 export class Person {
   root = new THREE.Group(); pos = this.root.position; vel = new THREE.Vector3(); yaw = 0; yawTo = 0; talk = 0; cheer = 0; throwT = 0; slide = 0; stun = 0; air = 0; pitch: number; step = 0; visible = true; leaves = true;
-  protected body = new THREE.Group(); protected headG = new THREE.Group(); protected legs: THREE.Group[] = []; protected arms: THREE.Group[] = []; private walked = 0; private off: () => void; private mouth!: THREE.Mesh; readonly height: number;
+  protected body = new THREE.Group(); protected headG = new THREE.Group(); protected legs: THREE.Group[] = []; protected arms: THREE.Group[] = []; private walked = 0; private off: () => void; private mouth!: THREE.Mesh; readonly height: number; private shadow = blob(); private lastYaw = 0; private roll = 0; private puff = rand(2);
+  /** the child breathes little clouds into the cold air */ breath = false; /** a short squash, e.g. when sliding off */ bumpT = 0;
   constructor(build: (p: Person) => void, pitch = 700, height = 1.75) {
-    this.pitch = pitch; this.height = height; this.root.add(this.body); scene.add(this.root); build(this); this.body.add(this.headG);
+    this.pitch = pitch; this.height = height; this.root.add(this.body, this.shadow); scene.add(this.root); build(this); this.body.add(this.headG); asChar(this.root); this.shadow.scale.setScalar(height * 0.26);
     this.off = onTick((dt) => this.tick(dt));
   }
   static kid(l: Look, scale = 1) {
@@ -60,17 +61,20 @@ export class Person {
   tick(dt: number) {
     const sp = Math.hypot(this.vel.x, this.vel.z), t = performance.now() * 0.001;
     this.yaw = angDamp(this.yaw, this.yawTo, 12, dt); this.root.rotation.y = this.yaw;
+    // leaning into curves like a little skier
+    const turn = dt > 0 ? (((this.yaw - this.lastYaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) / dt : 0; this.lastYaw = this.yaw; this.roll += (Math.max(-0.28, Math.min(0.28, -turn * 0.045 * Math.min(1, sp / 3))) - this.roll) * Math.min(1, dt * 10);
     this.step += sp * dt * 2.1; const run = Math.min(1, sp / 4), s = Math.sin(this.step);
     this.pos.y = H(this.pos.x, this.pos.z) + this.air;
     this.talk = Math.max(0, this.talk - dt); this.cheer = Math.max(0, this.cheer - dt); this.throwT = Math.max(0, this.throwT - dt); this.stun = Math.max(0, this.stun - dt);
     const bounce = this.cheer > 0 ? Math.abs(Math.sin(t * 9)) * 0.35 : Math.abs(s) * 0.07 * run;
-    this.body.position.y = bounce; this.body.rotation.x = this.slide > 0 ? -0.75 : run * 0.12; this.body.rotation.z = this.stun > 0 ? Math.sin(t * 30) * 0.12 : 0;
-    this.body.scale.y = this.body.scale.x * (1 + (this.talk > 0 ? Math.sin(t * 22) * 0.025 : Math.sin(t * 2.4 + this.pitch) * 0.01));
+    this.body.position.y = bounce; this.body.rotation.x = this.slide > 0 ? -0.75 : run * 0.12; this.body.rotation.z = this.stun > 0 ? Math.sin(t * 30) * 0.12 : this.roll; this.shadow.position.y = 0.04 - this.air; this.shadow.scale.setScalar(this.height * 0.26 / (1 + this.air * 0.4));
+    if (this.breath && (this.puff -= dt) < 0) { this.puff = rand(1.8, 3.2); const f = Math.sin(this.yaw), c = Math.cos(this.yaw); burst({ x: this.pos.x + f * 0.42, y: this.pos.y + this.height * 0.76, z: this.pos.z + c * 0.42 }, 3, { v: 0.35, up: 0.4, g: -0.6, life: 1.1, size: 0.07, color: 0xf4f9ff }); }
+    this.body.scale.y = this.body.scale.x * (1 + (this.talk > 0 ? Math.sin(t * 22) * 0.025 : Math.sin(t * 2.4 + this.pitch) * 0.01) - Math.abs(Math.cos(this.step)) * 0.035 * run - (this.bumpT > 0 ? Math.sin(this.bumpT / 0.2 * Math.PI) * 0.16 : 0)); this.bumpT = Math.max(0, this.bumpT - dt);
     this.legs.forEach((l, i) => { l.rotation.x = this.slide > 0 ? -1.2 : (i ? s : -s) * 0.8 * run; });
     this.arms.forEach((a, i) => { const k = i ? 1 : -1; a.rotation.x = (i ? -s : s) * 0.8 * run; a.rotation.z = k * 0.35; if (this.cheer > 0) { a.rotation.z = k * (2.5 + Math.sin(t * 12 + i) * 0.3); a.rotation.x = 0; } else if (i === 1 && this.throwT > 0) a.rotation.x = -2.7 + (1 - this.throwT / 0.25) * 2.6; else if (this.slide > 0) a.rotation.x = 0.9; });
     this.headG.rotation.x = this.talk > 0 ? Math.sin(t * 9) * 0.06 : 0;
     if (this.mouth) this.mouth.scale.set(0.07, 0.035 + (this.talk > 0 ? Math.abs(Math.sin(t * 17)) * 0.06 : this.cheer > 0 ? 0.06 : 0), 0.03);
-    this.walked += sp * dt; if (this.walked > 0.62 && this.leaves && this.air <= 0.01) { this.walked = 0; const side = Math.sin(this.step) > 0 ? 1 : -1; trace(this.pos.x + Math.cos(this.yaw) * 0.14 * side, this.pos.z - Math.sin(this.yaw) * 0.14 * side, 0.1, 1.7, this.yaw); if (sp > 1) sfx.step(); }
+    this.walked += sp * dt; if (this.walked > 0.62 && this.leaves && this.air <= 0.01) { this.walked = 0; const side = Math.sin(this.step) > 0 ? 1 : -1; trace(this.pos.x + Math.cos(this.yaw) * 0.14 * side, this.pos.z - Math.sin(this.yaw) * 0.14 * side, 0.1, 1.7, this.yaw); if (sp > 1) sfx.step(); if (sp > 4.5 && Math.random() < 0.5) burst({ x: this.pos.x - Math.sin(this.yaw) * 0.2, y: this.pos.y + 0.1, z: this.pos.z - Math.cos(this.yaw) * 0.2 }, 2, { v: 1, up: 1.2, size: 0.09, life: 0.45 }); }
     this.root.visible = this.visible;
   }
 }

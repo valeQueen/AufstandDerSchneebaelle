@@ -52,6 +52,7 @@ around! Now Emperor Clink is gathering them all to RULE THE WORLD.
 - Beat the emperor with the only thing he hates: snowballs
 - Find all ten golden flakes for the biggest fireworks in the valley
 - Lost a fight? The second try is gentle, your friend protects you
+- Gamepad with rumble: the right stick throws in any direction
 
 About 20 to 30 minutes, for everyone from about 7. Keyboard, gamepad or touch. English and German.
 

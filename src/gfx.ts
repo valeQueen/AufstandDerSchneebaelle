@@ -8,7 +8,26 @@ export const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, rou
 export const fadeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.28, depthWrite: false });
 /** for mountains far away: no fog, no shadow */
 export const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, fog: false });
-export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+/** brighter than white, so that windows, lamps and stars glow */
+export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 2.4, 2.4) });
+/** cool light from the sky on the edges of everybody; shared by all characters */
+export const rimU = { value: new THREE.Color(0xcfe6ff) };
+export function soft<M extends THREE.MeshStandardMaterial>(m: M, rim = 0.5, edge = 0.22) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.rimC = rimU;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimC;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float f=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.); diffuseColor.rgb*=mix(vec3(1.),vec3(.7,.8,1.),f*f*${edge.toFixed(2)}*2.); totalEmissiveRadiance+=rimC*pow(f,3.5)*smoothstep(-.2,.6,normal.y)*${rim.toFixed(2)}; }`);
+  };
+  m.customProgramCacheKey = () => `soft${rim}${edge}`; return m;
+}
+export const charMat = soft(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }));
+/** characters get the soft edge light instead of the plain world material */
+export const asChar = <T extends THREE.Object3D>(o: T): T => { o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && m.material === solidMat) m.material = charMat; }); return o; };
+// ---- a soft dark spot under everybody's feet, Nintendo style, so you always see where somebody stands
+const blobTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const blobGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), blobMat = new THREE.MeshBasicMaterial({ color: 0x2b3a78, alphaMap: blobTex, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+export const blob = () => { const m = new THREE.Mesh(blobGeo, blobMat); m.renderOrder = 1; return m; };
 export const C = { snow: 0xf4f9ff, snowShade: 0xd6e6f8, wood: 0x8a5a3a, darkWood: 0x5c3a28, pine: 0x2f6b55, pine2: 0x3d8064, stone: 0x8c98ac, ice: 0x9fdcf5, red: 0xd8433f, gold: 0xffc940, glow: 0xffd88a, black: 0x1d2230, carrot: 0xff8a2b };
 
 export interface Put { rx?: number; ry?: number; rz?: number; s?: number; sx?: number; sy?: number; sz?: number; glow?: boolean }
@@ -75,6 +94,13 @@ onTick((dt) => {
   puffs.instanceMatrix.needsUpdate = true;
 });
 
+// ---- a white ring that pops where something hits
+const rings: { m: THREE.Mesh; t: number; s: number }[] = [], ringGeo = new THREE.RingGeometry(0.62, 1, 32);
+export function impact(p: { x: number; y: number; z: number }, color = 0xffffff, s = 1) {
+  const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.position.set(p.x, p.y, p.z); m.renderOrder = 2; scene.add(m); rings.push({ m, t: 0, s });
+}
+onTick((dt) => { for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt / 0.24; const k = 1 - (1 - Math.min(1, r.t)) ** 3; r.m.scale.setScalar(0.15 + k * 0.85 * r.s); r.m.quaternion.copy(camera.quaternion); (r.m.material as THREE.MeshBasicMaterial).opacity = 1 - r.t * r.t; if (r.t >= 1) { scene.remove(r.m); (r.m.material as THREE.Material).dispose(); rings.splice(i, 1); } } });
+
 // ---- traces in the snow
 const MAXT = 700;
 const traces = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fa3d4, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), MAXT);
@@ -123,7 +149,7 @@ const flakes = new THREE.Points(fgeo, flakeMat); flakes.frustumCulled = false; s
 export interface Mood { top: number; low: number; sun: number; sunI: number; hemi: number; ground: number; hemiI: number; dir: [number, number, number]; stars: number; aurora: number }
 export const MOODS: Record<string, Mood> = {
   morning: { top: 0x5aa9e6, low: 0xdff1ff, sun: 0xfff0d2, sunI: 2.5, hemi: 0xcfe6ff, ground: 0xa9c4ea, hemiI: 2.3, dir: [-0.6, 1, 0.55], stars: 0, aurora: 0 },
-  noon: { top: 0x3f97e8, low: 0xd2ecff, sun: 0xffffff, sunI: 2.6, hemi: 0xd4e9ff, ground: 0xa8c6ee, hemiI: 2.35, dir: [0.4, 1.2, 0.6], stars: 0, aurora: 0 },
+  noon: { top: 0x3f97e8, low: 0xd2ecff, sun: 0xfff8ec, sunI: 2.6, hemi: 0xd4e9ff, ground: 0xa8c6ee, hemiI: 2.35, dir: [0.45, 0.95, 0.65], stars: 0, aurora: 0 },
   gold: { top: 0x6d7fd0, low: 0xffd9b0, sun: 0xffc27a, sunI: 2.7, hemi: 0xd9d2ff, ground: 0x9aa3e0, hemiI: 2.0, dir: [0.9, 0.75, 0.5], stars: 0, aurora: 0 },
   dusk: { top: 0x343a86, low: 0xf2a0a8, sun: 0xff9d8a, sunI: 2.1, hemi: 0xb7b0f2, ground: 0x7f86d0, hemiI: 2.0, dir: [0.9, 0.6, 0.35], stars: 0.35, aurora: 0.2 },
   night: { top: 0x0f1746, low: 0x4a5fae, sun: 0xbcd0ff, sunI: 1.9, hemi: 0x8fa4ea, ground: 0x5565b4, hemiI: 2.1, dir: [-0.5, 1, 0.5], stars: 1, aurora: 1 },
@@ -142,20 +168,22 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), new THREE.Shad
     }`.replace('; #include', ';\n#include'),
 }));
 sky.frustumCulled = false; scene.add(sky);
-export const sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+export const sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.6; sun.shadow.intensity = 0.9;
 const hemi = new THREE.HemisphereLight(0xffffff, 0xaaccff, 1); scene.add(sun, sun.target, hemi);
 scene.fog = new THREE.Fog(0xffffff, 55, 190);
 let mood: Mood = MOODS.morning; const sunDir = new THREE.Vector3(...mood.dir).normalize(); let first = true;
 const cc = new THREE.Color();
 export const nowMood = { name: 'morning' };
+/** overall light: less flat sky light and more sun gives the snow shape */
+export const LIGHT = { sun: 1.15, hemi: 0.66 };
 export const setMood = (name: keyof typeof MOODS, instant = false) => { nowMood.name = name as string; mood = MOODS[name]; if (instant) first = true; };
 export function updateSky(dt: number, focus: V3, span: number) {
   const k = first ? 1 : 1 - Math.exp(-1.1 * dt); first = false;
   skyU.top.value.lerp(cc.set(mood.top), k); skyU.low.value.lerp(cc.set(mood.low), k);
   skyU.stars.value = lerp(skyU.stars.value, mood.stars, k); skyU.aurora.value = lerp(skyU.aurora.value, mood.aurora, k); skyU.t.value = G.time;
-  sun.color.lerp(cc.set(mood.sun), k); sun.intensity = lerp(sun.intensity, mood.sunI, k);
-  hemi.color.lerp(cc.set(mood.hemi), k); hemi.groundColor.lerp(cc.set(mood.ground), k); hemi.intensity = lerp(hemi.intensity, mood.hemiI, k);
-  (scene.fog as THREE.Fog).color.copy(skyU.low.value);
+  sun.color.lerp(cc.set(mood.sun), k); sun.intensity = lerp(sun.intensity, mood.sunI * LIGHT.sun, k);
+  hemi.color.lerp(cc.set(mood.hemi), k); hemi.groundColor.lerp(cc.set(mood.ground), k); hemi.intensity = lerp(hemi.intensity, mood.hemiI * LIGHT.hemi, k);
+  (scene.fog as THREE.Fog).color.copy(skyU.low.value); rimU.value.copy(hemi.color).multiplyScalar(0.9);
   sunDir.lerp(new THREE.Vector3(...mood.dir).normalize(), k).normalize();
   // the shadow map moves in whole texels, otherwise shadows crawl
   const step = (span * 2) / 2048, fx = Math.round(focus.x / step) * step, fz = Math.round(focus.z / step) * step;
@@ -179,5 +207,6 @@ export function updateCamera(dt: number) {
   const d = cam.dist * (camera.aspect < 1.3 ? lerp(1.35, 1, clamp((camera.aspect - 0.5) / 0.8)) : 1), cp = Math.cos(cam.pitch) * d;
   camera.position.set(cam.focus.x + Math.sin(cam.yaw) * cp, cam.focus.y + Math.sin(cam.pitch) * d, cam.focus.z + Math.cos(cam.yaw) * cp);
   camera.lookAt(cam.focus);
-  if (G.shake > 0.001) { camera.position.x += rand(-1, 1) * G.shake; camera.position.y += rand(-1, 1) * G.shake; G.shake *= Math.exp(-6 * dt); }
+  // shaking with smooth waves instead of random jumps, and the picture tilts a little
+  if (G.shake > 0.001) { const t = performance.now() * 0.001 * 26, s = Math.min(1.2, G.shake); camera.position.x += (Math.sin(t * 1.13) + Math.sin(t * 2.71 + 1.3) * 0.6) * s * 0.6; camera.position.y += (Math.sin(t * 1.57 + 0.4) + Math.sin(t * 3.1 + 2.1) * 0.5) * s * 0.6; camera.rotateZ((Math.sin(t * 0.93 + 0.7) + Math.sin(t * 2.2) * 0.4) * s * 0.035); G.shake *= Math.exp(-7 * dt); if (G.shake < 0.002) G.shake = 0; }
 }

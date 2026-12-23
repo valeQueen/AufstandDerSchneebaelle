@@ -61,6 +61,7 @@ def convert(src, dst):
         if cwd: e["cwd"] = str(REPO)  # pylon finds the session through this folder
         out.append(json.dumps(e, ensure_ascii=False))
     dst.write_text("\n".join(out) + "\n", encoding="utf-8")
+    st = src.stat(); os.utime(dst, (st.st_atime, st.st_mtime))  # pylon takes the newest file as the running session
     return len(out)
 
 TARGET.mkdir(parents=True, exist_ok=True)

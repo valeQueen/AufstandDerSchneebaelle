@@ -4,13 +4,13 @@ import * as THREE from 'three';
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // soft edges come from sun.shadow.radius
 renderer.toneMapping = THREE.NeutralToneMapping;
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
 
 /** control: the player may move. speed: time factor (slow motion, tests). */
-export const G = { time: 0, paused: false, control: false, speed: 1, slow: 1, shake: 0 };
+export const G = { time: 0, paused: false, control: false, speed: 1, slow: 1, shake: 0, /** freeze frame after a hit, in seconds */ stop: 0 };
 
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -44,7 +44,10 @@ export const tween = (s: number, f: (t: number) => void) => {
   let t = 0;
   return new Promise<void>((done) => { const off = onTick((dt) => { t = Math.min(1, t + dt / s); f(t); if (t >= 1) { off(); done(); } }); });
 };
-export const shake = (n: number) => { G.shake = Math.max(G.shake, n); };
+export const shake = (n: number) => { G.shake = Math.max(G.shake, n); onShake(n); };
+export let onShake = (n: number) => { void n; }; export const setOnShake = (f: typeof onShake) => { onShake = f; };
+/** the world holds its breath for a moment, so a hit feels like a hit */
+export const hitstop = (s: number) => { G.stop = Math.max(G.stop, s); };
 
 export function resize() {
   const w = window.innerWidth, h = window.innerHeight;

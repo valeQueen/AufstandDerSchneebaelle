@@ -21,6 +21,7 @@ node tools/play.mjs 0 8  # a bot plays the whole game and reports defeats and er
 | `src/ch1.ts` | The snowball on the ground, three spies in disguise, the snowman contest |
 | `src/ch2.ts` | The snowball fight at the fort, snowman against snowman on the ice |
 | `src/ch3.ts` | The mountain, the fight against Emperor Clink, the party |
+| `src/post.ts` | the picture after the 3D scene: glow, blur far away, colours, vignette, red edges when hurt (`?low` turns it off) |
 | `src/party.ts`, `src/fireworks.ts` | Granny Hilda's cookies, the big fireworks for all ten golden flakes |
 | `src/game.ts` | What all chapters share: walking, throwing, the friend, the camera |
 | `src/world.ts` | Village, forest, lake, slope and summit |

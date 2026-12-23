@@ -1,15 +1,16 @@
 // Start: title picture, menus, and the order of the chapters.
 import '@fontsource/fredoka/latin-500.css'; import '@fontsource/fredoka/latin-600.css'; import '@fontsource/fredoka/latin-700.css';
 import './style.css';
-import { G, camera, canvas, onTick, pick, rand, renderer, resize, runTicks, scene, until, wait } from './core';
-import { setMood, H } from './gfx';
+import { G, camera, canvas, onTick, pick, rand, renderer, resize, runTicks, scene, setOnShake, until, wait } from './core';
+import { post, render, setPostSize } from './post';
+import { LIGHT, setMood, H } from './gfx';
 import { audioPause, music, sfx, startAudio, volumes } from './audio';
-import { input, pollInput } from './input';
+import { input, pollInput, rumble } from './input';
 import { HATS, HAIRS, JACKETS, SKINS } from './people';
 import { SnowGuy } from './snowguy';
 import { note, save, store, t } from './save';
-import { buildWorld, dyn, enter, PLACES } from './world';
-import { buildStars, dbg, hurt, kid, newKid, pal, placePal, scene_, shot, starHunt, targets, things, updateView, VO } from './game';
+import { buildWorld, dyn, enter, PLACES, snowBump } from './world';
+import { buildStars, dbg, hurt, kid, marker, newKid, pal, placePal, scene_, shot, starHunt, targets, things, updateView, VO } from './game';
 import { buildFolk, contest, dresser, folk, intro, spies } from './ch1';
 import { fort, sumo } from './ch2';
 import { boss, climb, gate, openGate, party } from './ch3';
@@ -17,8 +18,11 @@ import { bigShow } from './party';
 import * as ui from './ui';
 
 for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, startAudio);
-resize(); addEventListener('resize', resize);
-const url = new URLSearchParams(location.search);
+const url = new URLSearchParams(location.search); if (url.has('low')) post.level = 0;
+// phones and tablets start without the blur far away, and with a slightly smaller picture
+const phone = matchMedia('(pointer: coarse)').matches; if (phone) post.level = Math.min(post.level, 1);
+const fit = () => { resize(); setPostSize(innerWidth, innerHeight, ratio); }; addEventListener('resize', () => fit());
+setOnShake((n) => { if (n >= 0.3) rumble(n * 0.7, n, 140 + n * 260); });
 
 // ---- what people say when nothing important is going on
 const CHAT: Record<keyof typeof folk, [string, string][][]> = {
@@ -30,7 +34,7 @@ function chats() { const n: Record<string, number> = {}; for (const k of Object.
 
 // ---- pause and options
 const settings = (box: HTMLElement) => { for (const k of ['music', 'sfx'] as const) { const r = ui.el(`<label class="range"><span>${k === 'music' ? t('Musik', 'Music') : t('Geräusche', 'Sounds')}</span><input type="range" min="0" max="1" step="0.05" value="${save[k]}"></label>`, box), i = r.querySelector('input')!; i.oninput = () => { save[k] = Number(i.value); volumes(); store(); if (k === 'sfx') sfx.pop(); }; } };
-const keysHtml = () => `<div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>${t('Laufen (oder Pfeiltasten)', 'Walk (or arrow keys)')}</span><span><kbd>␣</kbd></span><span>${t('Schneeball werfen (oder Mausklick)', 'Throw a snowball (or click)')}</span><span><kbd>E</kbd></span><span>${t('Reden, Aktion, weiter (oder Enter)', 'Talk, action, next (or Enter)')}</span><span><kbd>⇧</kbd></span><span>${t('Rutschen und ausweichen (Umschalttaste)', 'Slide and dodge (Shift)')}</span><span><kbd>P</kbd></span><span>Pause</span></div><p style="margin-top:.7rem">${t('Gamepad und Touch gehen auch.', 'Gamepad and touch work, too.')}</p>`;
+const keysHtml = () => `<div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>${t('Laufen (oder Pfeiltasten)', 'Walk (or arrow keys)')}</span><span><kbd>␣</kbd></span><span>${t('Schneeball werfen (oder Mausklick)', 'Throw a snowball (or click)')}</span><span><kbd>E</kbd></span><span>${t('Reden, Aktion, weiter (oder Enter)', 'Talk, action, next (or Enter)')}</span><span><kbd>⇧</kbd></span><span>${t('Rutschen und ausweichen (Umschalttaste)', 'Slide and dodge (Shift)')}</span><span><kbd>P</kbd></span><span>Pause</span></div><p style="margin-top:.7rem">${t('Gamepad: linker Stick laufen, A reden, X werfen, B rutschen. Mit dem rechten Stick wirfst du in jede Richtung. Touch geht auch.', 'Gamepad: left stick walks, A talks, X throws, B slides. The right stick throws in any direction. Touch works, too.')}</p>`;
 let pausing = false;
 async function pause() {
   if (pausing) return; pausing = true; G.paused = true; input.clear(); const box = ui.el(`<div class="screen mid"><div class="card"><h2>Pause</h2>${keysHtml()}<div class="set"></div><div class="list"></div></div></div>`); settings(box.querySelector('.set')!);
@@ -73,19 +77,23 @@ async function story() {
 }
 
 // ---- the clock
-let last = performance.now(), slowFrames = 0, ratio = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(ratio); resize();
+let last = performance.now(), slowFrames = 0, ratio = Math.min(devicePixelRatio, phone ? 1.6 : 2); renderer.setPixelRatio(ratio); fit();
 function frame(now: number) {
   requestAnimationFrame(frame); let dt = Math.min(0.1, (now - last) / 1000); last = now; pollInput(); if (!pausing && started && input.eat('pause')) void pause();
-  if (!G.paused) { let left = dt * G.speed * G.slow; while (left > 1e-5) { const s = Math.min(left, 1 / 40); G.time += s; runTicks(s); left -= s; } input.clear(); /* what nobody needed is forgotten */ updateView(Math.min(dt * G.speed, 0.1)); }
-  if (kid.p) renderer.render(scene, camera);
+  if (!G.paused) {
+    if (G.stop > 0) G.stop -= dt * G.speed; // a freeze frame: only the camera moves (and shakes)
+    else { let left = dt * G.speed * G.slow; while (left > 1e-5) { const s = Math.min(left, 1 / 40); G.time += s; runTicks(s); left -= s; } input.clear(); /* what nobody needed is forgotten */ }
+    updateView(Math.min(dt * G.speed, 0.1));
+  }
+  if (kid.p) render(dt);
   // weak computers get a smaller picture instead of a jerky one
-  slowFrames = dt > 0.028 && document.visibilityState === 'visible' ? slowFrames + 1 : Math.max(0, slowFrames - 0.5); if (slowFrames > 90 && ratio > 0.8 && !url.has('test')) { ratio = Math.max(0.75, ratio * 0.8); renderer.setPixelRatio(ratio); resize(); slowFrames = 0; }
+  slowFrames = dt > 0.028 && document.visibilityState === 'visible' ? slowFrames + 1 : Math.max(0, slowFrames - 0.5); if (slowFrames > 90 && !url.has('test')) { slowFrames = 0; if (post.level > 1) post.level = 1; else if (ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); renderer.setPixelRatio(ratio); fit(); } else post.level = 0; }
 }
 document.addEventListener('visibilitychange', () => { const h = document.visibilityState === 'hidden'; audioPause(h); last = performance.now(); if (h && started && !pausing && !url.has('test')) void pause(); });
 let started = false;
 async function boot() {
-  document.documentElement.lang = save.lang; document.title = t('Aufstand der Schneebälle', 'Rise of the Snowballs'); buildWorld(); enter('valley'); newKid(); pal.g = new SnowGuy({ size: 0.62, pitch: 620 }); VO.pal.who = pal.g; VO.kid.who = undefined; buildFolk(); chats(); buildStars(); starHunt.all = () => { void scene_(() => bigShow(true)); }; requestAnimationFrame(frame);
-  if (url.has('test')) { const q = url.get('step'); if (q) { save.step = Number(q); } Object.assign(window, { __t: { G, dbg, starHunt, bigShow, PLACES, kid, pal, save, input, targets, ui, shot, folk, hurt, dyn, scene, renderer, camera, H, wait } }); ui.auto.on = url.has('auto'); }
+  document.documentElement.lang = save.lang; document.title = t('Aufstand der Schneebälle', 'Rise of the Snowballs'); buildWorld(); enter('valley'); newKid(); pal.g = new SnowGuy({ size: 0.62, pitch: 620 }); VO.pal.who = pal.g; VO.kid.who = undefined; ui.iris.at = () => kid.p.headPos(); buildFolk(); chats(); buildStars(); starHunt.all = () => { void scene_(() => bigShow(true)); }; requestAnimationFrame(frame);
+  if (url.has('test')) { const q = url.get('step'); if (q) { save.step = Number(q); } Object.assign(window, { __t: { marker, LIGHT, snowBump, post, G, dbg, starHunt, bigShow, PLACES, kid, pal, save, input, targets, ui, shot, folk, hurt, dyn, scene, renderer, camera, H, wait } }); ui.auto.on = url.has('auto'); }
   const direct = note.take() === 'go' || url.has('step'); canvas.style.opacity = '1'; Object.assign(window, { __ready: true });
   if (!direct) await titleScreen(); else await wait(0.05); started = true;
   const b = ui.el('<button class="corner" aria-label="Pause">II</button>'); b.onclick = () => { b.blur(); void pause(); }; await story();

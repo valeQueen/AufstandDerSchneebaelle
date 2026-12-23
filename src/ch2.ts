@@ -27,7 +27,7 @@ export async function fort() {
     pal.follow = false; void pal.g.go(c.x - 7.6, c.z + 6.5, 6);
   });
   kid.easy = false; boss.visible = false; kid.limit = (p) => { const dx = p.x - c.x, dz = p.z - c.z; p.x = c.x + clamp(dx, -8.6, 8.6); p.z = c.z + clamp(dz, 0.4, 11); };
-  shot.f = () => ({ x: c.x + (kid.p.pos.x - c.x) * 0.5, y: 0.5, z: c.z + 0.6 + (kid.p.pos.z - c.z - 5) * 0.25, dist: 22.5, pitch: 0.82 }); kid.max = Math.max(5, kid.max);
+  shot.f = () => ({ x: c.x + (kid.p.pos.x - c.x) * 0.5, y: 0.5, z: c.z + 0.6 + (kid.p.pos.z - c.z - 3) * 0.55, dist: 22.5, pitch: 0.82 }); kid.max = Math.max(5, kid.max);
   for (let wave = 0; wave < 3; wave++) while (!(await fight(wave, boss))) { await retry(() => { at(kid.p, c.x, c.z + 8.5); }); }
   kid.limit = null; music('village'); clearShots(); ui.hearts(0, 0);
   await scene_(async () => {

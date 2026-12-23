@@ -20,11 +20,15 @@ function valley(x: number, z: number) {
   h *= flat(x, z, PLACES.square, 15) * flat(x, z, contest, 12) * flat(x, z, fort, 17) * flat(x, z, lake, 18) * flat(x, z, PLACES.start, 5) * flat(x, z, gate, 6) * smooth((pathD(x, z) + 1) / 7);
   return h + Math.min(11, Math.max(0, Math.hypot(x, z) - 62) ** 1.35 * 0.35) * (Math.abs(x) < 9 && z < 0 ? 0.35 : 1);
 }
+export const snowBump = { value: 1.1 };
 const snowGround = () => {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   m.onBeforeCompile = (s) => { // little sparkles that twinkle when the camera moves
+    s.uniforms.snowBump = snowBump;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x),f.y);}')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x),f.y);}\nuniform float snowBump; float sdrift(vec2 p){ float w=sin(dot(p,vec2(.83,.55))*3.1+ns(p*.6)*5.)*.5+.5; return w*w*.045+ns(p*.32)*.5+ns(p*1.3)*.06; }')
+      // soft drifts and fine wind ripples: only the light changes, the ground stays flat
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 p=vW.xz; float fd=smoothstep(70.,12.,distance(cameraPosition,vW))*snowBump; vec2 e=vec2(.05,0.); float h0=sdrift(p), hx=sdrift(p+e.xy), hz=sdrift(p+e.yx); normal=normalize(normal-(viewMatrix*vec4(hx-h0,0.,hz-h0,0.)).xyz/e.x*fd); }')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.955+.06*ns(vW.xz*1.7)+.03*ns(vW.xz*6.);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec2 c=floor(vW.xz*9.); float r=hs(c); vec3 vd=normalize(cameraPosition-vW); float tw=pow(max(0.,sin(r*90.+dot(vd,vec3(37.,23.,41.))*1.5)),24.); totalEmissiveRadiance+=step(.93,r)*tw*smoothstep(.5,.1,length(fract(vW.xz*9.)-.5))*smoothstep(38.,10.,distance(cameraPosition,vW))*vec3(.75,.85,1.);');
   };

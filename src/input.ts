@@ -7,6 +7,8 @@ const hit = new Set<Btn>();       // pressed since the last step
 const held = new Set<Btn>();
 export const input = {
   x: 0, z: 0, touch: false, pad: false,
+  /** the right gamepad stick: throws in its direction while it is pushed */
+  stick2: null as null | { x: number; z: number },
   /** where the mouse points on the screen (-1..1), set with every click */
   aim: null as null | { x: number; y: number },
   bot: null as null | { x: number; z: number },
@@ -62,7 +64,7 @@ export function touchControls(root: HTMLElement) {
 
 const was: boolean[] = [];
 export function pollInput() {
-  let x = 0, z = 0;
+  let x = 0, z = 0; input.stick2 = null;
   const k = (...c: string[]) => c.some((v) => keys.has(v)) ? 1 : 0;
   x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); z = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
   if (stick.id !== -1) { x = stick.x; z = stick.y; }
@@ -70,6 +72,7 @@ export function pollInput() {
     if (!p || !p.connected) continue;
     const gx = p.axes[0] ?? 0, gz = p.axes[1] ?? 0;
     if (Math.hypot(gx, gz) > 0.25) { x = gx; z = gz; input.pad = true; }
+    const ax = p.axes[2] ?? 0, az = p.axes[3] ?? 0, al = Math.hypot(ax, az); if (al > 0.55) { input.stick2 = { x: ax / al, z: az / al }; input.pad = true; input.aim = null; }
     const d = (i: number) => p.buttons[i]?.pressed;
     if (d(14)) x = -1; if (d(15)) x = 1; if (d(12)) z = -1; if (d(13)) z = 1;
     const list: [number, Btn][] = [[0, 'act'], [2, 'throw'], [7, 'throw'], [1, 'dodge'], [5, 'dodge'], [9, 'pause']];
@@ -79,6 +82,11 @@ export function pollInput() {
   if (input.bot) { x = input.bot.x; z = input.bot.z; }
   const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
   input.x = x; input.z = z;
+}
+/** a short buzz in the gamepad; does nothing without one */
+export function rumble(strong: number, weak: number, ms: number) {
+  if (!input.pad) return;
+  for (const p of navigator.getGamepads?.() ?? []) { const a = (p as unknown as { vibrationActuator?: { playEffect?: (t: string, o: object) => Promise<unknown> } } | null)?.vibrationActuator; if (a?.playEffect) { a.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }).catch(() => undefined); return; } }
 }
 /** The name of a button as the player sees it. */
 export const keyName = (b: Btn) => input.touch ? { throw: '❄', act: 'E', dodge: '»', pause: 'II' }[b]
