@@ -30,7 +30,10 @@ EMAIL = RULES[3][0]
 HIDDEN = "[removed: this was about files outside of the game]"
 # the only fields that are copied; everything else (classifier context, raw tool inputs, tool results in full, ...) is dropped
 KEEP = {"type", "uuid", "parentUuid", "isSidechain", "timestamp", "sessionId", "cwd", "version", "gitBranch", "userType",
-        "entrypoint", "message", "promptId", "isMeta", "isCompactSummary", "isVisibleInTranscriptOnly", "requestId", "sourceToolAssistantUUID"}
+        "entrypoint", "message", "promptId", "origin", "promptSource", "isMeta", "isCompactSummary", "isVisibleInTranscriptOnly", "requestId", "sourceToolAssistantUUID"}
+# "origin" tells pylon which lines are prompts. The lines up to this time went to hypolayer without it, and pylon reads on
+# from its saved position in the copy, so those lines have to stay exactly as they were sent.
+LATE, LATE_SINCE = {"origin", "promptSource"}, "2026-12-24T07:58:04.734Z"
 KEEP_MESSAGE = {"role", "content", "model", "id", "type", "stop_reason", "stop_sequence", "usage"}
 
 def text(s):
@@ -58,7 +61,7 @@ def convert(src, dst):
         try: e = json.loads(raw)
         except json.JSONDecodeError: continue
         if e.get("type") not in ("user", "assistant"): continue  # attachments hold private instructions
-        e = {k: v for k, v in e.items() if k in KEEP}
+        e = {k: v for k, v in e.items() if k in KEEP and (k not in LATE or e.get("timestamp", "") > LATE_SINCE)}
         e["message"] = {k: v for k, v in e.get("message", {}).items() if k in KEEP_MESSAGE}
         content = e["message"].get("content")
         for b in content if isinstance(content, list) else []:
