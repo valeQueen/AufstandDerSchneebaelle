@@ -24,20 +24,21 @@ Bisher ist nichts hochgeladen und kein Konto verknüpft.
 ## 3. Pylon (für die Preise)
 
 `tools/pylon.sh` benutzt Pylon mit einem eigenen, getrennten Ordner. Das Konto von Papa bleibt unberührt, und es wird nur
-eine bereinigte Kopie der Gespräche benutzt (`tools/clean_sessions.py`).
+eine bereinigte Kopie der Gespräche benutzt (`tools/clean_sessions.py`: nur die Felder des Gesprächs, keine Bilder, keine
+Ergebnisse von Befehlen außerhalb des Spiels, keine E-Mail-Adressen, Tokens oder privaten Wörter). Pylon sieht das Spiel
+unter dem neutralen Pfad `/mnt/AufstandDerSchneebaelle`, der echte Ordnername wird nie hochgeladen.
 
 ```sh
-tools/pylon.sh commit -am "..."     # geht ohne Konto, merkt sich den Commit nur auf diesem Rechner
-# wenn das Konto da ist:
-tools/pylon.sh login                # ACHTUNG: im Browser vorher bei Papas Konto abmelden (oder privates Fenster)
-git remote add origin https://git.hypolayer.com/<konto>/<spiel>.git
-tools/pylon.sh session diff         # zeigt, was hochgeladen würde. Bitte lesen!
-tools/pylon.sh push                 # erst das lädt Code und Gespräche hoch
+tools/pylon.sh commit -am "..."     # merkt sich, aus welchem Gespräch der Commit kommt
+tools/pylon.sh status               # was noch nicht hochgeladen ist
+tools/pylon.sh push                 # lädt die bereinigten Gespräche zu hypolayer, dann git push zu GitHub
 ```
 
-Wörter, die nie hochgeladen werden sollen (Namen, Orte), vorher in
-`~/.local/state/snowball-uprising/private.txt` schreiben, eins pro Zeile. Der Name des Projektordners kann in den Daten
-von Pylon vorkommen: Wer das nicht möchte, benennt den Ordner vor dem Hochladen um.
+Die Anmeldung (`tools/pylon.sh login`) ist schon passiert, mit dem Konto für dieses Spiel. Git schickt über den
+SSH-Schlüssel des Spiel-Kontos zu GitHub (in `.git/config` eingetragen, nicht im Repository).
+
+Wörter, die nie hochgeladen werden sollen (Namen, Orte), stehen in `~/.local/state/snowball-uprising/private.txt`, eins
+pro Zeile (`re:` davor für ein Suchmuster). Diese Datei kommt nie ins Repository.
 
 ## Text für die Seite (Englisch)
 
