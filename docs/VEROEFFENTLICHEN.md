@@ -15,11 +15,31 @@ Bisher ist nichts hochgeladen und kein Konto verknüpft.
 
 ## 2. Spiel auf itch.io
 
-1. `tools/pack.sh` baut `release/rise-of-the-snowballs.zip`.
+Alles für die Seite liegt in `release/` (wird nicht ins Repo gelegt):
+
+| Datei | Wofür |
+|---|---|
+| `rise-of-the-snowballs.zip` | das Spiel (`tools/pack.sh`) |
+| `cover.png` | Titelbild, 630 × 500 in doppelter Schärfe (1260 × 1000) |
+| `screenshot-1.png` … `screenshot-7.png` | Bilder für die Seite, 1920 × 1080 (`tools/pics.mjs`) |
+| `teaser.gif` | kurze Schleife ohne Ton (Schlacht, Kaiser, Feuerwerk), unter 3 MB, passt zu den Bildern |
+| `trailer.mp4` | Trailer, 44 s, 1920 × 1080, 60 Bilder pro Sekunde, mit Musik und Geräuschen aus dem Spiel |
+
+1. `tools/pack.sh` baut das Zip und prüft es auf private Wörter.
 2. *Upload new project* → Art **HTML**, ZIP hochladen, **This file will be played in the browser** ankreuzen.
 3. Größe 1280 × 720, *Fullscreen button* an, *Mobile friendly* an (Querformat).
-4. Titelbild und Bilder liegen in `release/`. KI-Angabe im Formular: **ja**, für Code, Grafik, Ton und Text.
-5. Sichtbarkeit **Public**, einmal selbst spielen, dann auf der Jam-Seite *Submit your project*.
+4. *Cover image*: `cover.png`. *Screenshots*: die sieben Bilder, gern auch `teaser.gif`.
+5. *Gameplay video or trailer*: itch.io nimmt nur einen Link zu YouTube oder Vimeo. Also `trailer.mp4` dort mit einem
+   Elternkonto hochladen (öffentlich oder „nicht gelistet“) und den Link eintragen. YouTube fragt, ob das Video
+   „speziell für Kinder“ ist: **Ja**, das Spiel ist für Kinder gemacht.
+6. KI-Angabe im Formular: **ja**, für Code, Grafik, Ton und Text.
+7. Sichtbarkeit **Public**, einmal selbst spielen, dann auf der Jam-Seite *Submit your project*.
+
+Neu machen (der Testserver muss laufen, `npx vite --port 5210`):
+
+- Bilder: `node tools/pics.mjs`
+- Trailer: `node tools/trailer.mjs` nimmt die Szenen auf (etwa 5 Minuten), `node tools/trailer-cut.mjs` schneidet sie mit
+  der Spielmusik zusammen und macht auch das GIF. Die Untertitel stehen in `tools/trailer.mjs`.
 
 ## 3. Pylon (für die Preise)
 

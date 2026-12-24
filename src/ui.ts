@@ -112,7 +112,7 @@ export async function title(de: string, en: string, subDe = '', subEn = '', s = 
 export const iris = { at: null as null | (() => THREE.Vector3) };
 export async function fade(on: boolean, s = 0.45) {
   const p = iris.at?.(); let x = innerWidth / 2, y = innerHeight / 2; if (p) { v.copy(p).project(camera); if (v.z < 1 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9) { x = (v.x * 0.5 + 0.5) * innerWidth; y = (0.5 - v.y * 0.5) * innerHeight; } }
-  fader.style.setProperty('--x', `${x}px`); fader.style.setProperty('--y', `${y}px`); if (on) fader.style.setProperty('--d', `${Math.ceil(2 * Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))) + 8}px`); fader.style.transitionDuration = `${s}s`; fader.classList.toggle('on', on); await wait(s);
+  fader.style.setProperty('--x', `${x}px`); fader.style.setProperty('--y', `${y}px`); fader.style.setProperty('--d', `${Math.ceil(2 * Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))) + 8}px`); fader.style.transitionDuration = `${s}s`; fader.classList.toggle('on', on); await wait(s);
 }
 
 // ---- little speech bubbles over heads
