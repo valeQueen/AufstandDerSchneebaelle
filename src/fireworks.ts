@@ -1,6 +1,6 @@
 // Rockets with glowing sparks: balls, rings, hearts, snowflakes and golden rain.
 import * as THREE from 'three';
-import { onTick, pick, rand, scene } from './core';
+import { camera, onTick, pick, rand, scene } from './core';
 import { sfx } from './audio';
 
 const MAX = 5200, pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3), size = new Float32Array(MAX);
@@ -24,11 +24,14 @@ function explode(x: number, y: number, z: number, shape: Shape, k: number) {
   if (shape === 'flake') for (let arm = 0; arm < 6; arm++) { const w = arm * Math.PI / 3 + Math.PI / 6, dx = Math.cos(w), dy = Math.sin(w); for (let i = 1; i <= 14; i++) { const s = v * 1.1 * i / 14; spark(x, y, z, dx * s, dy * s, 0, i > 11 ? b : a, 0.95, rand(1.9, 2.3), 1.6, 0.9); } for (const at of [0.45, 0.72]) for (const side of [-1, 1]) for (let i = 1; i <= 4; i++) { const u = w + side * 0.95, s = v * 1.1, l = i * 0.075; spark(x, y, z, (dx * at + Math.cos(u) * l) * s, (dy * at + Math.sin(u) * l) * s, 0, b, 0.85, rand(1.9, 2.3), 1.6, 0.9); } }
   // the sparkle star of the golden flakes: four curved points
   if (shape === 'star') for (let i = 0; i < 160; i++) { const w = i / 160 * Math.PI * 2, r = Math.pow(Math.abs(Math.cos(w * 2)), 3) * 0.8 + 0.2, s = v * 0.85 * r; spark(x, y, z, Math.sin(w) * s + o() * 0.3, Math.cos(w) * s + o() * 0.3, o() * 0.3, i % 4 ? a : b, 1, rand(1.5, 1.9), 1.5, 1.2); if (i % 4 === 0) spark(x, y, z, Math.sin(w) * s * 0.4, Math.cos(w) * s * 0.4, 0, 0xffffff, 0.7, rand(1, 1.3)); }
-  sfx.firework(k);
+  const e = ear(x, y, z); sfx.firework(k, shape, e.pan, e.near);
 }
+/** where a firework is heard: left or right of the camera, and how far away */
+const rel = new THREE.Vector3(), side = new THREE.Vector3();
+function ear(x: number, y: number, z: number) { rel.set(x, y, z).sub(camera.position); const d = Math.max(1, rel.length()); side.setFromMatrixColumn(camera.matrixWorld, 0); return { pan: rel.dot(side) / d * 1.3, near: Math.min(1.2, Math.max(0.5, 45 / d)) }; }
 interface Rocket { x: number; y: number; z: number; vx: number; top: number; shape: Shape; k: number }
 const rockets: Rocket[] = [];
-export const launch = (x: number, z: number, top: number, shape: Shape = pick(['ball', 'ball', 'ring', 'heart', 'flake', 'rain', 'double', 'star'] as const), k = 1) => { rockets.push({ x, y: 1, z, vx: rand(-0.8, 0.8), top, shape, k }); sfx.rocket(); };
+export const launch = (x: number, z: number, top: number, shape: Shape = pick(['ball', 'ball', 'ring', 'heart', 'flake', 'rain', 'double', 'star'] as const), k = 1) => { rockets.push({ x, y: 1, z, vx: rand(-0.8, 0.8), top, shape, k }); sfx.rocket(ear(x, 1, z).pan); };
 onTick((dt) => {
   for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i]; r.y += Math.max(6, (r.top - r.y) * 1.9) * dt; r.x += r.vx * dt; for (let j = 0; j < 2; j++) spark(r.x + rand(-0.08, 0.08), r.y, r.z, rand(-0.4, 0.4), rand(-3, -1), rand(-0.4, 0.4), 0xffd27a, 0.5, rand(0.3, 0.6)); if (r.y >= r.top) { rockets.splice(i, 1); explode(r.x, r.y, r.z, r.shape, r.k); } }
   pts.visible = alive > 0; if (alive <= 0) return; alive -= dt; mat.uniforms.px.value = innerHeight * 1.3 * Math.min(2, devicePixelRatio);

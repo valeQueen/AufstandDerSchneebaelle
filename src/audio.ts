@@ -1,12 +1,15 @@
 // All sounds and all music are calculated here, there is not a single sound file.
 import { save } from './save';
 
-let ctx: AudioContext | null = null, musicBus: GainNode, sfxBus: GainNode, noise: AudioBuffer;
+let ctx: AudioContext | null = null, musicBus: GainNode, sfxBus: GainNode, fwBus: GainNode, noise: AudioBuffer;
 export function startAudio() {
   if (ctx) { void ctx.resume(); return; }
   try { ctx = new AudioContext(); } catch { return; }
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.connect(ctx.destination);
   musicBus = ctx.createGain(); sfxBus = ctx.createGain(); musicBus.connect(comp); sfxBus.connect(comp);
+  // fireworks go through their own quieter bus with a long echo, as if they went off far away over the valley
+  fwBus = ctx.createGain(); fwBus.gain.value = 0.95; const verb = ctx.createConvolver(), wet = ctx.createGain(); verb.buffer = valley(ctx); wet.gain.value = 0.7;
+  fwBus.connect(sfxBus); fwBus.connect(verb).connect(wet).connect(sfxBus);
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   volumes(); setInterval(schedule, 50);
@@ -23,15 +26,33 @@ function tone(f: number, dur: number, o: { type?: OscillatorType; gain?: number;
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   osc.connect(g).connect(o.bus ?? sfxBus); osc.start(at); osc.stop(at + dur + 0.02);
 }
-function hiss(dur: number, f: number, o: { gain?: number; q?: number; to?: number; type?: BiquadFilterType; at?: number; bus?: GainNode } = {}) {
+function hiss(dur: number, f: number, o: { gain?: number; q?: number; to?: number; type?: BiquadFilterType; at?: number; attack?: number; bus?: GainNode } = {}) {
   if (!ctx) return;
   const at = o.at ?? ctx.currentTime, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
   s.buffer = noise; s.loop = true; b.type = o.type ?? 'bandpass'; b.Q.value = o.q ?? 1; b.frequency.setValueAtTime(f, at);
   if (o.to) b.frequency.exponentialRampToValueAtTime(o.to, at + dur);
-  g.gain.setValueAtTime(o.gain ?? 0.3, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  if (o.attack) { g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(o.gain ?? 0.3, at + o.attack); } else g.gain.setValueAtTime(o.gain ?? 0.3, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   s.connect(b).connect(g).connect(o.bus ?? sfxBus); s.start(at, Math.random() * 0.8); s.stop(at + dur + 0.02);
 }
 const now = (d = 0) => (ctx?.currentTime ?? 0) + d;
+/** the echo of the valley: a soft, dark tail and two late echoes from the mountains */
+function valley(c: BaseAudioContext) {
+  const n = Math.floor(c.sampleRate * 2.8), b = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch); let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / c.sampleRate, e1 = t - 0.38 - ch * 0.05, e2 = t - 0.83 + ch * 0.06;
+      lp += (0.45 - 0.37 * Math.min(1, t / 1.6)) * (Math.random() * 2 - 1 - lp);
+      d[i] = lp * (Math.exp(-t * 2.3) * Math.min(1, t / 0.03) + 0.45 * Math.exp(-e1 * e1 / 0.0016) + 0.25 * Math.exp(-e2 * e2 / 0.003));
+    }
+  }
+  return b;
+}
+/** a place in the stereo picture for one firework (and a volume) */
+function spot(pan: number, gain: number) { const g = ctx!.createGain(), p = ctx!.createStereoPanner(); g.gain.value = gain; p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); g.connect(p).connect(fwBus); return g; }
+let fwHeat = 0, fwLast = 0;
+const TWINKLE = [1568, 1760, 2093, 2349, 2637, 3136];
 const bell = (f: number, at: number, gain: number, dur = 0.9, bus?: GainNode) => {
   tone(f, dur, { at, gain, bus }); tone(f * 3.01, dur * 0.35, { at, gain: gain * 0.28, bus }); tone(f * 2, dur * 0.6, { at, gain: gain * 0.2, bus });
 };
@@ -54,8 +75,24 @@ export const sfx = {
   warn: () => { tone(660, 0.1, { type: 'square', gain: 0.07 }); tone(880, 0.14, { type: 'square', at: now(0.12), gain: 0.07 }); },
   roar: () => { tone(120, 0.9, { type: 'sawtooth', to: 55, gain: 0.3, attack: 0.08 }); hiss(0.8, 350, { gain: 0.35, q: 0.8 }); },
   bang: () => { hiss(0.5, 1200, { to: 200, gain: 0.3, type: 'lowpass' }); bell(1200 + Math.random() * 900, now(0.05), 0.05, 0.8); },
-  rocket: () => tone(500, 0.8, { to: 1700, gain: 0.035, attack: 0.1 }),
-  firework: (k: number) => { tone(95, 0.6, { to: 30, gain: 0.4 * k }); hiss(0.7, 1400, { to: 120, gain: 0.35 * k, type: 'lowpass' }); for (let i = 0; i < 7; i++) hiss(0.05, 4500, { at: now(0.35 + Math.random() * 0.9), gain: 0.07, q: 2 }); },
+  /** a rocket going up: a soft rising whoosh */
+  rocket: (pan = 0) => { if (ctx) hiss(1.1, 800, { to: 3000, gain: 0.11, q: 1.4, attack: 0.3, bus: spot(pan, 1) }); },
+  /** a rocket bursting: a deep soft pomf far away, then the sparks crackle; stars and flakes twinkle, golden rain trickles */
+  firework: (k = 1, shape = 'ball', pan = 0, near = 1) => {
+    if (!ctx) return; const t0 = ctx.currentTime;
+    // when many go off at once each one gets quieter, so a sky full of rockets does not turn into a wall of noise
+    fwHeat = fwHeat * Math.exp(-(t0 - fwLast) / 0.8) + 1; fwLast = t0;
+    const v = Math.min(1.1, 0.55 + 0.4 * k) * near / Math.sqrt(fwHeat), o = spot(pan, v);
+    tone(120, 0.5, { to: 40, gain: 0.55, attack: 0.008, bus: o });
+    hiss(0.07, 2200, { gain: 0.3, type: 'lowpass', bus: o });
+    hiss(1.0, 480, { to: 80, gain: 0.55, type: 'lowpass', attack: 0.012, bus: o });
+    if (shape === 'double') { tone(160, 0.35, { to: 55, gain: 0.3, at: now(0.32), bus: o }); hiss(0.6, 600, { to: 100, gain: 0.3, type: 'lowpass', at: now(0.32), bus: o }); }
+    const side = [spot(pan - 0.3, v), o, spot(pan + 0.3, v)], n = shape === 'rain' ? 10 : 18;
+    for (let i = 0; i < n; i++) hiss(0.012 + Math.random() * 0.014, 4200 + Math.random() * 4000, { at: now(0.25 + Math.random() ** 0.8 * 1.2), gain: 0.05 + Math.random() * 0.09, q: 2.2, bus: side[i % 3] });
+    if (shape === 'star' || shape === 'flake') for (let i = 0; i < 4; i++) bell(TWINKLE[(Math.random() * TWINKLE.length) | 0], now(0.3 + i * 0.13 + Math.random() * 0.05), 0.045, 0.8, side[i % 3]);
+    if (shape === 'heart') { bell(1319, now(0.3), 0.05, 1, o); bell(1661, now(0.42), 0.045, 1, o); }
+    if (shape === 'rain') hiss(2.8, 6500, { gain: 0.06, type: 'highpass', attack: 0.6, bus: o });
+  },
   munch: () => [0, 0.13, 0.27].forEach((d) => hiss(0.08, 1800, { at: now(d), gain: 0.3, q: 1.2 })),
   /** the babble voice of everyone who talks */
   talk: (pitch: number) => { const f = pitch * (0.85 + Math.random() * 0.4); tone(f, 0.075, { type: 'triangle', to: f * (0.8 + Math.random() * 0.5), gain: 0.13 }); },

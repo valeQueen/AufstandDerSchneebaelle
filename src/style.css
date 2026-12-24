@@ -57,10 +57,10 @@ button { transition: scale .16s cubic-bezier(.2, 1.7, .5, 1), background-color .
 /* the game logo: a red ribbon over icy letters with a frosting of snow on top and two sparkle stars */
 .screen h1.logo { -webkit-text-stroke: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: clamp(3rem, 13.5vmin, 8.2rem); line-height: .95; filter: drop-shadow(0 .07em 0 #1b235066) drop-shadow(0 .2em .25em #1b235040); }
 .logo small { position: relative; z-index: 1; font-size: .36em; font-weight: 700; color: #fff; background: linear-gradient(#ff8a7a, #e0443f 60%, #b8323a); padding: .1em .7em .16em; border-radius: .55em; border: .09em solid var(--ink); rotate: -3deg; margin: 0 0 -.16em .35em; box-shadow: inset 0 .12em 0 #ffffff55, 0 .1em 0 var(--ink); text-shadow: 0 .06em 0 #8a1f2c; letter-spacing: .02em; }
-.logo b { position: relative; isolation: isolate; display: inline-block; font-weight: 700; letter-spacing: .01em; }
-.logo b span { background: linear-gradient(180deg, #fff 0%, #f2faff 38%, #b9e0ff 70%, #7cbcf6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.logo b::before { content: attr(data-t); position: absolute; inset: 0; z-index: -1; color: var(--ink); -webkit-text-stroke: .19em var(--ink); }
-.logo b::after { content: attr(data-t); position: absolute; left: 0; top: -.05em; color: #fff; clip-path: inset(0 0 66% 0); -webkit-text-stroke: .045em #fff; filter: drop-shadow(0 .02em 0 #cfe6ff); pointer-events: none; }
+.logo b { position: relative; display: inline-block; margin-top: -.05em; }
+.logo svg.word { display: block; height: 1.1em; overflow: visible; }
+.logo svg.word text { font: 700 100px 'Fredoka', system-ui, sans-serif; letter-spacing: 1px; stroke-width: 5px; stroke-linejoin: round; }
+.logo svg.word .ink text { fill: var(--ink); stroke: var(--ink); stroke-width: 19px; }
 .logo b i { position: absolute; width: .32em; height: .32em; right: -.18em; top: -.12em; animation: twinkle 2.4s ease-in-out infinite; filter: drop-shadow(0 0 .12em #ffd35acc); }
 .logo b i + i { width: .18em; height: .18em; right: auto; left: -.12em; top: auto; bottom: .12em; animation-delay: 1.2s; }
 .logo b i svg { width: 100%; height: 100%; display: block; overflow: visible; }

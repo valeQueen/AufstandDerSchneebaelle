@@ -12,6 +12,31 @@ document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="
   <linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffc93a"/><stop offset="1" stop-color="#f08a00"/></linearGradient></defs></svg>`);
 const HEART = '<svg viewBox="0 0 32 30"><path d="M16 28C6 21 2 15.5 2 10a7 7 0 0 1 14-2.6A7 7 0 0 1 30 10c0 5.5-4 11-14 18z" fill="url(#gH)" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="9.4" cy="9.6" rx="3.2" ry="2.1" fill="#fff" opacity=".75" transform="rotate(-30 9.4 9.6)"/><circle cx="13.3" cy="7.4" r="1" fill="#fff" opacity=".8"/></svg>';
 export const SPARK = '<svg viewBox="0 0 32 32"><path d="M16 1.5C17.6 11 21 14.4 30.5 16 21 17.6 17.6 21 16 30.5 14.4 21 11 17.6 1.5 16 11 14.4 14.4 11 16 1.5z" fill="url(#gS)" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 7c.8 4.4 2.1 6.3 5.5 7.6" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/></svg>';
+/** The big logo word: icy letters, and on top of every letter a cap of snow that follows its shape and drips a little.
+ *  The snow is the top of each letter: everything that lies less than D below the highest point of the letter in that column.
+ *  (a stack of copies shifted further and further down hides the rest, the drips come from a noise that only moves up and down) */
+export function logoWord(word: string) {
+  const U = 7, D = 6, T = (y: number, x = 0) => `<text x="${x}" y="${y}">${word}</text>`;
+  // copies a little to the left and right as well: on steep sides the snow slides off, like real snow
+  let hide = ''; for (let k = 0; k < 11; k++) for (const x of [-5, 0, 5]) hide += T(100 + D + k * 9, x);
+  const big = 'x="-200" y="-200" width="4000" height="600"', cap = (y: number, fill: string) => `<g transform="translate(0 ${y})" mask="url(#lgM)" fill="${fill}" stroke="${fill}">${T(100 - U)}</g>`;
+  return `<svg class="word" viewBox="0 0 ${word.length * 60} 120" aria-hidden="true"><defs>
+    <linearGradient id="lgF" gradientUnits="userSpaceOnUse" x1="0" y1="22" x2="0" y2="104"><stop offset="0" stop-color="#e4f6ff"/><stop offset=".38" stop-color="#9ddaff"/><stop offset=".72" stop-color="#5fb2f4"/><stop offset="1" stop-color="#3a7fdb"/></linearGradient>
+    <filter id="lgD" filterUnits="userSpaceOnUse" ${big}><feTurbulence type="fractalNoise" baseFrequency="0.03 0" numOctaves="1" seed="11"/>
+      <feComponentTransfer><feFuncR type="table" tableValues="0 .1 .25 .42 .55 .6 .62 .62 .6 .58 .56"/><feFuncG type="discrete" tableValues=".5"/><feFuncA type="discrete" tableValues="1"/></feComponentTransfer>
+      <feDisplacementMap in="SourceGraphic" scale="22" xChannelSelector="G" yChannelSelector="R"/><feGaussianBlur stdDeviation=".8"/></filter>
+    <mask id="lgM" maskUnits="userSpaceOnUse" ${big}><rect ${big} fill="#fff"/><g filter="url(#lgD)" fill="#000">${hide}</g></mask>
+  </defs><g class="ink">${T(100)}${T(100 - U)}</g><g fill="url(#lgF)">${T(100)}</g>${cap(7, 'var(--ink)')}${cap(3.5, '#b3dbf8')}${cap(0, '#fff')}</svg>`;
+}
+/** sizes the logo word to its letters, once the font is there */
+export function fitLogo(svg: SVGSVGElement, word: string) {
+  const fit = () => {
+    const c = document.createElement('canvas').getContext('2d')!; c.font = '700 100px Fredoka'; const m = c.measureText(word);
+    const x0 = -m.actualBoundingBoxLeft - 12, y0 = 100 - m.actualBoundingBoxAscent - 19, w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 24 + word.length, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 30;
+    svg.setAttribute('viewBox', `${x0} ${y0} ${w} ${h}`); svg.style.width = `${w / 100}em`; svg.style.height = `${h / 100}em`;
+  };
+  fit(); void document.fonts.load('700 100px Fredoka').then(fit);
+}
 export const el = (html: string, parent: HTMLElement = root) => { const d = document.createElement('div'); d.innerHTML = html.trim(); const e = d.firstElementChild as HTMLElement; parent.append(e); return e; };
 const hud = el(`<div class="hud off">
   <div class="quest"><b></b><span></span></div><div class="stars"><i>${SPARK}</i> <b>0</b></div><div class="hearts"></div>
