@@ -14,12 +14,16 @@ slug = lambda p: re.sub(r"[^A-Za-z0-9]", "-", str(p))
 NEUTRAL = Path("/mnt/AufstandDerSchneebaelle")  # where tools/pylon.sh shows this folder to pylon, so its real name stays here
 TARGET = STATE / "projects" / slug(NEUTRAL)
 # private.txt is never part of the repository: one word per line (case is ignored), "re:" before a regular expression,
-# "#" before a comment
+# "#" before a comment. "since:<time> <word>" hides a word only in lines newer than that time: lines that are already
+# uploaded must not change (see LATE_SINCE below).
 words_file = STATE / "private.txt"
 LINES = [w.strip() for w in words_file.read_text(encoding="utf-8").splitlines()] if words_file.exists() else []
 LINES += [v for k, v in os.environ.items() if re.search(r"TOKEN|SECRET|PASSWORD|API_KEY", k) and len(v) >= 8]
 LINES += [n for n in REPO.name.split("-", 1)[1:] if n]
-PRIVATE = [re.compile(w[3:] if w.startswith("re:") else re.escape(w), re.I) for w in sorted(set(LINES), key=len, reverse=True) if w and not w.startswith("#")]
+pattern = lambda w: re.compile(w[3:] if w.startswith("re:") else re.escape(w), re.I)
+PRIVATE = [pattern(w) for w in sorted(set(LINES), key=len, reverse=True) if w and not w.startswith(("#", "since:"))]
+SINCE = [(w[6:].split(" ", 1)[0], pattern(w[6:].split(" ", 1)[1].strip())) for w in LINES if w.startswith("since:") and " " in w]
+NOW = [""]  # time of the line that is being cleaned
 RULES = [(re.compile(re.escape(str(REPO))), str(NEUTRAL)), (re.compile(re.escape(slug(REPO))), slug(NEUTRAL)),
          (re.compile(r"data:(?:image|audio|video)/[\w.+-]+;base64,[A-Za-z0-9+/=]{60,}"), "[picture]"),
          (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
@@ -39,6 +43,7 @@ KEEP_MESSAGE = {"role", "content", "model", "id", "type", "stop_reason", "stop_s
 def text(s):
     for r, to in RULES: s = r.sub(to, s)
     for p in PRIVATE: s = p.sub("[private]", s)
+    for t, p in SINCE: s = p.sub("[private]", s) if NOW[0] > t else s
     return s
 
 def clean(v):
@@ -73,7 +78,7 @@ def convert(src, dst):
         msg = json.dumps(content, ensure_ascii=False)
         if "<system-reminder" in msg or "agent-message" in msg:
             e["message"]["content"] = re.sub(r"<system-reminder.*?</system-reminder[^>]*>", "", content, flags=re.S) if isinstance(content, str) else [b for b in content if "<system-reminder" not in json.dumps(b) and "agent-message" not in json.dumps(b)]
-        cwd = e.get("cwd"); e = clean(e)
+        cwd = e.get("cwd"); NOW[0] = e.get("timestamp", ""); e = clean(e)
         if cwd: e["cwd"] = str(NEUTRAL)  # pylon finds the session through this folder
         out.append(json.dumps(e, ensure_ascii=False))
     dst.write_text("\n".join(out) + "\n", encoding="utf-8")
@@ -87,5 +92,5 @@ for folder in {PROJECTS / slug(REPO), PROJECTS / slug(REPO.parent)}:
     for f in folder.glob("*.jsonl") if folder.exists() else []:
         if str(REPO) in f.read_text(encoding="utf-8"): print(f"{f.stem[:8]}: {convert(f, TARGET / f.name)} lines")
 bad = [(f.name, p.pattern) for f in TARGET.glob("*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()
-       for p in PRIVATE + [EMAIL] if p.search(line)]
+       for p in PRIVATE + [EMAIL] + [p for t, p in SINCE if json.loads(line).get("timestamp", "") > t] if p.search(line)]
 print("private words left:", len(bad)); sys.exit(bool(bad))
